@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="ResourceBooking.Api/ResourceBooking.Api.csproj" Id="074653d6-2374-4117-ada4-51590b18b0e9" />
+  <Project Path="ResourceBooking.Application/ResourceBooking.Application.csproj" />
+  <Project Path="ResourceBooking.Domain/ResourceBooking.Domain.csproj" />
+  <Project Path="ResourceBooking.Infrastructure/ResourceBooking.Infrastructure.csproj" />
+</Solution>
