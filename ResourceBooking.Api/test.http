@@ -1,0 +1,76 @@
+
+@baseUrl = https://localhost:7140
+
+### Get all resources
+GET {{baseUrl}}/api/resources
+
+### Get resource by ID
+GET {{baseUrl}}/api/resources/1
+
+### Create resource
+POST {{baseUrl}}/api/resources
+Content-Type: application/json
+
+{
+  "name": "Meeting Room",
+  "type": "Room",
+  "description": "Conference room",
+  "photoUrl": null,
+  "hourlyRate": 250,
+  "ownerId": 1
+}
+
+### Get all bookings
+GET {{baseUrl}}/api/bookings
+
+### Create booking
+POST {{baseUrl}}/api/bookings
+Content-Type: application/json
+
+{
+  "resourceId": 1,
+  "userId": 1,
+  "startTime": "2026-11-20T10:00:00Z",
+  "endTime": "2026-11-20T12:00:00Z"
+}
+
+@baseUrl = https://localhost:7140
+
+### 1. Перша сторінка ресурсів
+GET {{baseUrl}}/api/resources?page=1&pageSize=2
+
+### 2. Пошук ресурсу за назвою
+GET {{baseUrl}}/api/resources?search=room
+
+### 3. Фільтр за типом
+GET {{baseUrl}}/api/resources?type=Room
+
+### 4. Фільтр за вартістю
+GET {{baseUrl}}/api/resources?minRate=100&maxRate=500
+
+### 5. Сортування за вартістю від меншої до більшої
+GET {{baseUrl}}/api/resources?sortBy=rate&order=asc
+
+### 6. Сортування за назвою у зворотному порядку
+GET {{baseUrl}}/api/resources?sortBy=name&order=desc
+
+### 7. Перша сторінка бронювань
+GET {{baseUrl}}/api/bookings?page=1&pageSize=2
+
+### 8. Фільтр бронювань за статусом
+GET {{baseUrl}}/api/bookings?status=Pending
+
+### 9. Фільтр по ресурсу
+GET {{baseUrl}}/api/bookings?resourceId=1
+
+### 10. Фільтр користувача
+GET {{baseUrl}}/api/bookings?userId=1
+
+### 11. Сортування бронювань за датою
+GET {{baseUrl}}/api/bookings?sortBy=startTime&order=desc
+
+### 12. Перевірка помилки: занадто велика сторінка
+GET {{baseUrl}}/api/resources?page=1&pageSize=1000
+
+### 13. Перевірка помилки: неправильне сортування
+GET {{baseUrl}}/api/resources?sortBy=unknown&order=asc

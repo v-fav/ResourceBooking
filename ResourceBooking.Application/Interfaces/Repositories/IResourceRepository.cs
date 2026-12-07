@@ -1,4 +1,5 @@
 using ResourceBooking.Domain.Entities;
+using ResourceBooking.Application.DTOs;
 
 namespace ResourceBooking.Application.Interfaces.Repositories;
 
@@ -13,4 +14,6 @@ public interface IResourceRepository
     Task UpdateAsync(Resource resource, CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default);
+
+    Task<PagedResult<Resource>> GetPagedAsync(ResourceQueryParameters parameters, CancellationToken cancellationToken = default);
 }

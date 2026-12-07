@@ -1,4 +1,6 @@
+
 using Microsoft.EntityFrameworkCore;
+using ResourceBooking.Application.DTOs;
 using ResourceBooking.Application.Interfaces.Repositories;
 using ResourceBooking.Domain.Entities;
 using ResourceBooking.Infrastructure.Persistence;
@@ -20,6 +22,8 @@ public class ResourceRepository : IResourceRepository
     {
         return await _context.Resources
             .AsNoTracking()
+            .Include(r => r.Owner)
+            .Include(r => r.Bookings)
             .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
     }
 
@@ -28,7 +32,80 @@ public class ResourceRepository : IResourceRepository
     {
         return await _context.Resources
             .AsNoTracking()
+            .Include(r => r.Owner)
+            .Include(r => r.Bookings)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<PagedResult<Resource>> GetPagedAsync(
+        ResourceQueryParameters parameters,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<Resource> query = _context.Resources
+            .AsNoTracking()
+            .Include(r => r.Owner)
+            .Include(r => r.Bookings);
+
+        // Фільтр по назві
+        if (!string.IsNullOrWhiteSpace(parameters.Search))
+        {
+            var search = parameters.Search.Trim();
+            query = query.Where(r => r.Name.Contains(search));
+        }
+
+        // Фільтр по типу ресурса
+        if (!string.IsNullOrWhiteSpace(parameters.Type))
+        {
+            var type = parameters.Type.Trim();
+            query = query.Where(r => r.Type == type);
+        }
+
+        // Минимальна вартість
+        if (parameters.MinRate.HasValue)
+        {
+            query = query.Where(r => r.HourlyRate >= parameters.MinRate.Value);
+        }
+
+        // Максимальна вартість
+        if (parameters.MaxRate.HasValue)
+        {
+            query = query.Where(r => r.HourlyRate <= parameters.MaxRate.Value);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        // Сортування
+        query = (parameters.SortBy.ToLowerInvariant(),
+                 parameters.Order.ToLowerInvariant()) switch
+        {
+            ("name", "desc") => query
+                .OrderByDescending(r => r.Name).ThenBy(r => r.Id),
+
+            ("rate", "asc") => query
+                .OrderBy(r => r.HourlyRate).ThenBy(r => r.Id),
+
+            ("rate", "desc") => query
+                .OrderByDescending(r => r.HourlyRate).ThenBy(r => r.Id),
+
+            ("type", "asc") => query
+                .OrderBy(r => r.Type).ThenBy(r => r.Id),
+
+            ("type", "desc") => query
+                .OrderByDescending(r => r.Type).ThenBy(r => r.Id),
+
+            _ => query.OrderBy(r => r.Name).ThenBy(r => r.Id)
+        };
+
+        var items = await query
+            .Skip((parameters.Page - 1) * parameters.PageSize)
+            .Take(parameters.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<Resource>(
+            items,
+            totalCount,
+            parameters.Page,
+            parameters.PageSize);
     }
 
     public async Task AddAsync(
@@ -39,13 +116,28 @@ public class ResourceRepository : IResourceRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
+
     public async Task UpdateAsync(
         Resource resource,
         CancellationToken cancellationToken = default)
     {
-        _context.Resources.Update(resource);
+        var existing = await _context.Resources.FindAsync(
+            [resource.Id],
+            cancellationToken);
+
+        if (existing is null)
+            return;
+
+        existing.Name = resource.Name;
+        existing.Type = resource.Type;
+        existing.Description = resource.Description;
+        existing.PhotoUrl = resource.PhotoUrl;
+        existing.HourlyRate = resource.HourlyRate;
+        existing.OwnerId = resource.OwnerId;
+
         await _context.SaveChangesAsync(cancellationToken);
     }
+
 
     public async Task<bool> DeleteAsync(
         int id,

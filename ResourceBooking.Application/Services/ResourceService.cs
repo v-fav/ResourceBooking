@@ -1,6 +1,7 @@
 using ResourceBooking.Application.Interfaces.Repositories;
 using ResourceBooking.Application.Interfaces.Services;
 using ResourceBooking.Domain.Entities;
+using ResourceBooking.Application.DTOs;
 
 namespace ResourceBooking.Application.Services;
 
@@ -24,6 +25,12 @@ public class ResourceService : IResourceService
         CancellationToken cancellationToken = default)
     {
         return _repository.GetAllAsync(cancellationToken);
+    }
+    public Task<PagedResult<Resource>> GetPagedAsync(
+    ResourceQueryParameters parameters,
+    CancellationToken cancellationToken = default)
+    {
+        return _repository.GetPagedAsync(parameters, cancellationToken);
     }
 
     public Task CreateAsync(
