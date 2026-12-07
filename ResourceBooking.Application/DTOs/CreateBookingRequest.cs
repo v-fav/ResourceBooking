@@ -1,15 +1,23 @@
-
 using System.ComponentModel.DataAnnotations;
 
 namespace ResourceBooking.Application.DTOs;
 
-public sealed record CreateBookingRequest(
-    [property: Range(1, int.MaxValue)]
-    int ResourceId,
+public sealed class CreateBookingRequest
+{
+    /// <summary>Existing resource identifier.</summary>
+    [Range(1, int.MaxValue)]
+    public int ResourceId { get; init; }
 
-    [property: Range(1, int.MaxValue)]
-    int UserId,
+    /// <summary>Existing user identifier.</summary>
+    [Range(1, int.MaxValue)]
+    public int UserId { get; init; }
 
-    DateTimeOffset StartTime,
+    /// <summary>Start of the booking period.</summary>
+    [System.Text.Json.Serialization.JsonRequired]
+    public DateTimeOffset StartTime { get; init; }
 
-    DateTimeOffset EndTime);
+    /// <summary>End of the booking period; must be after StartTime.</summary>
+    [System.Text.Json.Serialization.JsonRequired]
+    public DateTimeOffset EndTime { get; init; }
+
+}

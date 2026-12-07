@@ -30,3 +30,8 @@
 # OS files
 Thumbs.db
 .DS_Store
+
+# Uploaded files and test results
+ResourceBooking.Api/uploads/
+ResourceBooking.Api/test-uploads-*/
+TestResults/

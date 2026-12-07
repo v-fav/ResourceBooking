@@ -3,4 +3,5 @@
   <Project Path="ResourceBooking.Application/ResourceBooking.Application.csproj" />
   <Project Path="ResourceBooking.Domain/ResourceBooking.Domain.csproj" />
   <Project Path="ResourceBooking.Infrastructure/ResourceBooking.Infrastructure.csproj" />
+  <Project Path="ResourceBooking.Tests/ResourceBooking.Tests.csproj" />
 </Solution>

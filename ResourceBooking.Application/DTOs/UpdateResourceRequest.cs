@@ -1,25 +1,34 @@
-
 using System.ComponentModel.DataAnnotations;
 
 namespace ResourceBooking.Application.DTOs;
 
-public sealed record UpdateResourceRequest(
-    [property: Required]
-    [property: StringLength(100, MinimumLength = 2)]
-    string Name,
+public sealed class UpdateResourceRequest
+{
+    /// <summary>Resource name.</summary>
+    [Required]
+    [StringLength(100, MinimumLength = 2)]
+    public string Name { get; init; } = string.Empty;
 
-    [property: Required]
-    [property: StringLength(50, MinimumLength = 2)]
-    string Type,
+    /// <summary>Resource type.</summary>
+    [Required]
+    [StringLength(50, MinimumLength = 2)]
+    public string Type { get; init; } = string.Empty;
 
-    [property: StringLength(1000)]
-    string? Description,
+    /// <summary>Optional resource description.</summary>
+    [StringLength(1000)]
+    public string? Description { get; init; }
 
-    [property: Url]
-    string? PhotoUrl,
+    /// <summary>Optional external photo URL; uploaded photos are managed by the photo endpoint.</summary>
+    [Url]
+    [StringLength(2048)]
+    public string? PhotoUrl { get; init; }
 
-    [property: Range(0, 1000000)]
-    decimal HourlyRate,
+    /// <summary>Price per hour.</summary>
+    [Range(0, 1000000)]
+    public decimal HourlyRate { get; init; }
 
-    [property: Range(1, int.MaxValue)]
-    int OwnerId);
+    /// <summary>Existing owner identifier.</summary>
+    [Range(1, int.MaxValue)]
+    public int OwnerId { get; init; }
+
+}

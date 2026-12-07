@@ -1,0 +1,13 @@
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Include>[ResourceBooking.Api]*,[ResourceBooking.Application]*,[ResourceBooking.Infrastructure]*,[ResourceBooking.Domain]*</Include>
+          <ExcludeByFile>**/Migrations/*.cs,**/WeatherForecast*.cs</ExcludeByFile>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

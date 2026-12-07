@@ -13,6 +13,8 @@ public sealed class Resource
 
     public string? PhotoUrl { get; set; }
 
+    public string? PhotoFileName { get; set; }
+
     public decimal HourlyRate { get; set; }
 
     // Власник ресурсу
