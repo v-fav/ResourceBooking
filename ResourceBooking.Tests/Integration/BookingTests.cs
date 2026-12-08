@@ -20,7 +20,9 @@ public sealed class BookingTests(ResourceBookingWebApplicationFactory factory) :
         var seed = await SeedAsync();
         var response = await Client.PostAsJsonAsync("/api/bookings", Request(seed.ResourceId, seed.ClientId));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var booking = (await response.Content.ReadFromJsonAsync<BookingResponseDto>())!;
+        var created = (await response.Content.ReadFromJsonAsync<CreateBookingResponse>())!;
+        Assert.NotEqual(Guid.Empty, created.JobId);
+        var booking = created.Booking;
         Assert.Equal("Pending", booking.Status);
         Assert.Equal("Client", booking.Username);
         Assert.Equal("Meeting room", booking.ResourceName);
@@ -54,7 +56,7 @@ public sealed class BookingTests(ResourceBookingWebApplicationFactory factory) :
         Assert.Equal(expected == 201 ? 2 : 1, await InDb(db => db.Bookings.CountAsync()));
         if (expected == 201)
         {
-            var result = (await response.Content.ReadFromJsonAsync<BookingResponseDto>())!;
+            var result = (await response.Content.ReadFromJsonAsync<CreateBookingResponse>())!.Booking;
             Assert.True(await InDb(db => db.Bookings.AnyAsync(b => b.Id == result.Id && b.Status == "Pending")));
         }
         else Assert.Equal(expected, (await response.Content.ReadFromJsonAsync<ProblemDetails>())!.Status);

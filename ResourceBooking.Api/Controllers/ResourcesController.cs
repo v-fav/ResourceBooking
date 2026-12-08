@@ -1,3 +1,4 @@
+using ResourceBooking.Application.Interfaces.Integrations;
 
 using Microsoft.AspNetCore.Mvc;
 using ResourceBooking.Api.Files;
@@ -66,13 +67,7 @@ public class ResourcesController : ControllerBase
             parameters,
             cancellationToken);
 
-        var result = new PagedResult<ResourceResponseDto>(
-            page.Items.Select(MapToDto).ToList(),
-            page.TotalCount,
-            page.Page,
-            page.PageSize);
-
-        return Ok(result);
+        return Ok(page);
     }
 
 
@@ -278,6 +273,39 @@ public class ResourcesController : ControllerBase
     public async Task<IActionResult> DeletePhoto(int id, CancellationToken cancellationToken)
     {
         return await _photos.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
+    }
+
+    /// <summary>Estimate the hourly price using the official NBU exchange rate.</summary>
+    /// <param name="id">Resource identifier.</param>
+    /// <param name="currency">Three-letter currency code, for example USD, EUR or UAH.</param>
+    /// <param name="rates">Exchange rate provider.</param>
+    /// <param name="cancellationToken">Request cancellation.</param>
+    /// <response code="200">Price estimate, or original UAH price with rateStatus notFound/unavailable.</response>
+    /// <response code="400">Invalid currency code.</response>
+    /// <response code="404">Resource not found.</response>
+    [HttpGet("{id:int}/price")]
+    [ProducesResponseType(typeof(ResourcePriceDto), 200)]
+    [ProducesResponseType(typeof(ProblemDetails), 400)]
+    [ProducesResponseType(typeof(ProblemDetails), 404)]
+    public async Task<ActionResult<ResourcePriceDto>> GetPrice(int id, [FromQuery] string currency,
+        [FromServices] IExchangeRateProvider rates, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(currency) || currency.Trim().Length != 3 ||
+            !currency.Trim().All(char.IsAsciiLetter))
+            return Problem(title: "Invalid currency code", statusCode: 400);
+        currency = currency.Trim().ToUpperInvariant();
+        var resource = await _resourceService.GetByIdAsync(id, cancellationToken);
+        if (resource is null) return NotFound();
+        var rate = await rates.GetRateAsync(currency, cancellationToken);
+        var rateStatus = rate.Status switch
+        {
+            ExchangeRateStatus.Success => "success",
+            ExchangeRateStatus.NotFound => "notFound",
+            _ => "unavailable"
+        };
+        decimal? converted = rate.Status == ExchangeRateStatus.Success && rate.Rate is > 0
+            ? Math.Round(resource.HourlyRate / rate.Rate.Value, 2, MidpointRounding.AwayFromZero) : null;
+        return Ok(new ResourcePriceDto(id, resource.HourlyRate, currency, converted, rate.Rate, rate.Date, rateStatus));
     }
 
     private static ResourceResponseDto MapToDto(Resource resource)

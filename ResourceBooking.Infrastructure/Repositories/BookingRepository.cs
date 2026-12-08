@@ -37,14 +37,11 @@ public class BookingRepository : IBookingRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<PagedResult<Booking>> GetPagedAsync(
+    public async Task<PagedResult<BookingResponseDto>> GetPagedAsync(
         BookingQueryParameters parameters,
         CancellationToken cancellationToken = default)
     {
-        IQueryable<Booking> query = _context.Bookings
-            .AsNoTracking()
-            .Include(b => b.Resource)
-            .Include(b => b.User);
+        IQueryable<Booking> query = _context.Bookings.AsNoTracking();
 
         // Фільтр по ресурсу
         if (parameters.ResourceId.HasValue)
@@ -104,9 +101,11 @@ public class BookingRepository : IBookingRepository
         var items = await query
             .Skip((parameters.Page - 1) * parameters.PageSize)
             .Take(parameters.PageSize)
+            .Select(b => new BookingResponseDto(b.Id, b.ResourceId, b.Resource.Name, b.UserId,
+                b.User.Username, b.StartTime, b.EndTime, b.Status, b.CreatedAt))
             .ToListAsync(cancellationToken);
 
-        return new PagedResult<Booking>(
+        return new PagedResult<BookingResponseDto>(
             items,
             totalCount,
             parameters.Page,

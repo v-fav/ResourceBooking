@@ -15,5 +15,5 @@ public interface IResourceService
 
     Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default);
 
-    Task<PagedResult<Resource>> GetPagedAsync(ResourceQueryParameters parameters, CancellationToken cancellationToken = default);
+    Task<PagedResult<ResourceResponseDto>> GetPagedAsync(ResourceQueryParameters parameters, CancellationToken cancellationToken = default);
 }

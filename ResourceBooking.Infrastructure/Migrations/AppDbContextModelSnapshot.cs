@@ -60,6 +60,8 @@ namespace ResourceBooking.Infrastructure.Migrations
 
                     b.HasIndex("ResourceId", "StartTime", "EndTime");
 
+                    b.HasIndex("ResourceId", "Status", "StartTime", "Id");
+
                     b.ToTable("Bookings", null, t =>
                         {
                             t.HasCheckConstraint("CK_Bookings_TimeRange", "`EndTime` > `StartTime`");

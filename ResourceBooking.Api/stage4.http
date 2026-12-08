@@ -1,0 +1,36 @@
+@baseUrl = https://localhost:7140
+@resourceId = 1
+@userId = 2
+@jobId = 00000000-0000-0000-0000-000000000001
+
+### Create booking; replace IDs and use an unused period, copy jobId from result
+POST {{baseUrl}}/api/bookings
+Content-Type: application/json
+
+{
+  "resourceId": {{resourceId}},
+  "userId": {{userId}},
+  "startTime": "2027-01-10T10:00:00Z",
+  "endTime": "2027-01-10T12:00:00Z"
+}
+
+### Replace jobId with the returned value; repeat after two seconds
+GET {{baseUrl}}/jobs/{{jobId}}
+
+### Unknown job returns 404
+GET {{baseUrl}}/jobs/00000000-0000-0000-0000-000000000000
+
+### NBU USD hourly rate estimate
+GET {{baseUrl}}/api/resources/{{resourceId}}/price?currency=USD
+
+### Same request should use cached rate
+GET {{baseUrl}}/api/resources/{{resourceId}}/price?currency=USD
+
+### Original rate without external API
+GET {{baseUrl}}/api/resources/{{resourceId}}/price?currency=UAH
+
+### Invalid currency (400)
+GET {{baseUrl}}/api/resources/{{resourceId}}/price?currency=US
+
+### Optimized paginated booking list
+GET {{baseUrl}}/api/bookings?resourceId={{resourceId}}&status=Confirmed&dateFrom=2027-01-01&dateTo=2027-06-01&sortBy=startTime&order=asc&page=1&pageSize=20

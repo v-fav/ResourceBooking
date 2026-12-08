@@ -46,5 +46,7 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.HasIndex(b => b.ResourceId);
 
         builder.HasIndex(b => new { b.ResourceId, b.StartTime, b.EndTime });
+
+        builder.HasIndex(b => new { b.ResourceId, b.Status, b.StartTime, b.Id });
     }
 }

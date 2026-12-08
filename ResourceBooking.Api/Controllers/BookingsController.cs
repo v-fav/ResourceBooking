@@ -1,3 +1,4 @@
+using ResourceBooking.Api.Background;
 
 using Microsoft.AspNetCore.Mvc;
 using ResourceBooking.Application.DTOs;
@@ -13,15 +14,19 @@ public class BookingsController : ControllerBase
     private readonly IBookingService _bookingService;
     private readonly IResourceService _resourceService;
     private readonly IUserService _userService;
+    private readonly BookingJobQueue _jobs;
+    private readonly JobStatusStore _jobStates;
 
     public BookingsController(
         IBookingService bookingService,
         IResourceService resourceService,
-        IUserService userService)
+        IUserService userService, BookingJobQueue jobs, JobStatusStore jobStates)
     {
         _bookingService = bookingService;
         _resourceService = resourceService;
         _userService = userService;
+        _jobs = jobs;
+        _jobStates = jobStates;
     }
 
     /// <summary>Get a filtered, sorted and paginated list of bookings.</summary>
@@ -63,13 +68,7 @@ public class BookingsController : ControllerBase
             parameters,
             cancellationToken);
 
-        var result = new PagedResult<BookingResponseDto>(
-            page.Items.Select(MapToDto).ToList(),
-            page.TotalCount,
-            page.Page,
-            page.PageSize);
-
-        return Ok(result);
+        return Ok(page);
     }
 
 
@@ -94,7 +93,7 @@ public class BookingsController : ControllerBase
         return Ok(MapToDto(booking));
     }
 
-    /// <summary>Create a booking.</summary>
+    /// <summary>Create a booking and queue a simulated confirmation without waiting.</summary>
     /// <param name="request">Creation data.</param>
     /// <param name="cancellationToken">Request cancellation.</param>
     /// <response code="201">Entity created.</response>
@@ -103,12 +102,12 @@ public class BookingsController : ControllerBase
     /// <response code="422">Time slot unavailable.</response>
     /// <response code="500">Unexpected server error.</response>
     [HttpPost]
-    [ProducesResponseType(typeof(BookingResponseDto), 201)]
+    [ProducesResponseType(typeof(CreateBookingResponse), 201)]
     [ProducesResponseType(typeof(ProblemDetails), 400)]
     [ProducesResponseType(typeof(ProblemDetails), 409)]
     [ProducesResponseType(typeof(ProblemDetails), 422)]
     [ProducesResponseType(typeof(ProblemDetails), 500)]
-    public async Task<ActionResult<BookingResponseDto>> Create(
+    public async Task<ActionResult<CreateBookingResponse>> Create(
         CreateBookingRequest request,
         CancellationToken cancellationToken)
     {
@@ -157,10 +156,16 @@ public class BookingsController : ControllerBase
         if (created is null)
             return StatusCode(500);
 
+        var jobId = Guid.NewGuid();
+        _jobStates.Set(jobId, "pending");
+        // A full queue must not block HTTP or undo an already saved booking.
+        if (!_jobs.TryEnqueue(new BookingConfirmationJob(jobId, created.Id)))
+            _jobStates.Set(jobId, "failed");
+
         return CreatedAtAction(
             nameof(GetById),
             new { id = created.Id },
-            MapToDto(created));
+            new CreateBookingResponse(MapToDto(created), jobId));
     }
 
     /// <summary>Update a booking.</summary>

@@ -26,7 +26,7 @@ public class ResourceService : IResourceService
     {
         return _repository.GetAllAsync(cancellationToken);
     }
-    public Task<PagedResult<Resource>> GetPagedAsync(
+    public Task<PagedResult<ResourceResponseDto>> GetPagedAsync(
     ResourceQueryParameters parameters,
     CancellationToken cancellationToken = default)
     {

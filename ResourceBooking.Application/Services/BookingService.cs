@@ -26,7 +26,7 @@ public class BookingService : IBookingService
     {
         return _repository.GetAllAsync(cancellationToken);
     }
-    public Task<PagedResult<Booking>> GetPagedAsync(
+    public Task<PagedResult<BookingResponseDto>> GetPagedAsync(
     BookingQueryParameters parameters,
     CancellationToken cancellationToken = default)
     {

@@ -5,6 +5,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ResourceBooking.Infrastructure.Persistence;
 using Testcontainers.MySql;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using ResourceBooking.Application.Interfaces.Integrations;
 
 namespace ResourceBooking.Tests.Integration;
 
@@ -14,7 +16,7 @@ public sealed class ResourceBookingWebApplicationFactory : WebApplicationFactory
         .WithImage("mysql:8.0")
         .WithDatabase("resourcebooking_tests")
         .WithUsername("testuser")
-        .WithPassword("testpassword123")
+        .WithPassword(Guid.NewGuid().ToString("N"))
         .Build();
 
     private string? _resolvedUploadPath;
@@ -28,8 +30,15 @@ public sealed class ResourceBookingWebApplicationFactory : WebApplicationFactory
         {
             ["ConnectionStrings:DefaultConnection"] = _mysql.GetConnectionString(),
             ["FileStorage:UploadPath"] = _uploadFolder,
-            ["FileStorage:MaxFileSizeMb"] = "5"
+            ["FileStorage:MaxFileSizeMb"] = "5",
+            ["BookingConfirmation:DelayMilliseconds"] = "0",
+            ["BookingConfirmation:SimulateFailure"] = "false"
         }));
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IExchangeRateProvider>();
+            services.AddSingleton<IExchangeRateProvider, FakeExchangeRateProvider>();
+        });
     }
 
     public async Task InitializeAsync()

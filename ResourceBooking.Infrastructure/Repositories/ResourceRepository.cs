@@ -37,14 +37,11 @@ public class ResourceRepository : IResourceRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<PagedResult<Resource>> GetPagedAsync(
+    public async Task<PagedResult<ResourceResponseDto>> GetPagedAsync(
         ResourceQueryParameters parameters,
         CancellationToken cancellationToken = default)
     {
-        IQueryable<Resource> query = _context.Resources
-            .AsNoTracking()
-            .Include(r => r.Owner)
-            .Include(r => r.Bookings);
+        IQueryable<Resource> query = _context.Resources.AsNoTracking();
 
         // Фільтр по назві
         if (!string.IsNullOrWhiteSpace(parameters.Search))
@@ -99,9 +96,12 @@ public class ResourceRepository : IResourceRepository
         var items = await query
             .Skip((parameters.Page - 1) * parameters.PageSize)
             .Take(parameters.PageSize)
+            .Select(r => new ResourceResponseDto(r.Id, r.Name, r.Type, r.Description,
+                r.PhotoFileName == null ? r.PhotoUrl : "/api/resources/" + r.Id + "/photo",
+                r.HourlyRate, r.OwnerId, r.Owner.Username, r.Bookings.Count))
             .ToListAsync(cancellationToken);
 
-        return new PagedResult<Resource>(
+        return new PagedResult<ResourceResponseDto>(
             items,
             totalCount,
             parameters.Page,

@@ -1,4 +1,9 @@
-using Microsoft.OpenApi;
+using Microsoft.Extensions.Options;
+using ResourceBooking.Api.Configuration;
+using ResourceBooking.Api.Background;
+using ResourceBooking.Api.Performance;
+using ResourceBooking.Application.Interfaces.Integrations;
+using ResourceBooking.Infrastructure.Integrations;
 using ResourceBooking.Api.Files;
 using Microsoft.EntityFrameworkCore;
 using ResourceBooking.Application.Interfaces.Repositories;
@@ -7,18 +12,19 @@ using ResourceBooking.Application.Services;
 using ResourceBooking.Infrastructure.Persistence;
 using ResourceBooking.Infrastructure.Repositories;
 
-var builder = WebApplication.CreateBuilder(args);
+var seedPerformance = args.Contains("--seed-performance", StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg != "--seed-performance").ToArray());
+builder.Services.AddProjectOptions();
 
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
 {
-    var connectionString = services.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is required.");
+    var connectionString = services.GetRequiredService<IOptions<DatabaseOptions>>().Value.DefaultConnection;
     options.UseMySql(
         connectionString,
-        ServerVersion.AutoDetect(connectionString)
+        new MySqlServerVersion(new Version(8, 0, 36))
     );
 
-    if (builder.Environment.IsDevelopment())
+    if (builder.Environment.IsDevelopment() && !seedPerformance)
     {
         options.EnableDetailedErrors();
         options.LogTo(Console.WriteLine, LogLevel.Information);
@@ -41,12 +47,6 @@ builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
-    options.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "ResourceBooking API",
-        Version = "v1",
-        Description = "API for resources, bookings and resource photos."
-    });
     options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, "ResourceBooking.Api.xml"));
     var applicationXml = Path.Combine(AppContext.BaseDirectory, "ResourceBooking.Application.xml");
     if (File.Exists(applicationXml)) options.IncludeXmlComments(applicationXml);
@@ -54,13 +54,38 @@ builder.Services.AddSwaggerGen(options =>
 });
 builder.Services.AddOptions<PhotoStorageOptions>()
     .BindConfiguration("FileStorage")
-    .Validate(o => o.MaxFileSizeMb is > 0 and <= 5, "MaxFileSizeMb must be between 1 and 5.")
+    .Validate(o => o.MaxFileSizeMb is > 0 and <= 10, "MaxFileSizeMb must be between 1 and 10.")
     .Validate(o => PhotoStorageOptions.IsSafeRelativePath(o.UploadPath), "UploadPath must be a safe relative path.")
     .ValidateOnStart();
 builder.Services.AddSingleton<PhotoStorage>();
 builder.Services.AddScoped<ResourcePhotoService>();
 
+builder.Services.AddOptions<ConfirmationOptions>().BindConfiguration("BookingConfirmation")
+    .Validate(o => o.DelayMilliseconds is >= 0 and <= 10000, "Invalid confirmation delay.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<BookingJobQueue>();
+builder.Services.AddSingleton<JobStatusStore>();
+builder.Services.AddSingleton<IBookingConfirmationSender, SimulatedConfirmationSender>();
+builder.Services.AddHostedService<BackgroundTaskWorker>();
+builder.Services.AddMemoryCache();
+builder.Services.AddOptions<ExchangeRateOptions>().BindConfiguration("ExchangeRates")
+    .Validate(ExchangeRateOptions.IsValid, "Invalid exchange rate provider configuration.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient<IExchangeRateProvider, NbuExchangeRateProvider>((services, client) =>
+{
+    var settings = services.GetRequiredService<IOptions<ExchangeRateOptions>>().Value;
+    client.BaseAddress = new Uri(settings.BaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds);
+});
+
 var app = builder.Build();
+if (seedPerformance)
+{
+    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Seeder requires Development.");
+    await using var scope = app.Services.CreateAsyncScope();
+    await PerformanceDataSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    return;
+}
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

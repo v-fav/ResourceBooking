@@ -81,6 +81,8 @@ ER-діаграма знаходиться в папці `docs`.
 
 ## Етап 3 — документування, тестування та робота з файлами
 
+> Історичний опис етапу 3. На етапі 4 змінено ліміти фото за середовищами (10/7/5 MiB) та контракт створення бронювання. Актуальні інструкції — у розділі «Етап 4» нижче.
+
 - Практична №5: Swashbuckle, OpenAPI v1, Swagger UI, XML-коментарі, схеми DTO та коди відповідей. Swagger увімкнено лише в Development. Старий `/openapi/v1.json` перенаправляє на нову специфікацію.
 - Практична №6: xUnit, WebApplicationFactory, MySQL Testcontainers, незалежні дані для кожного сценарію, міграції в контейнері, перевірки HTTP/JSON/БД, один модульний тест Moq, конфігурація збору покриття. Для теми бронювання активний зайнятий слот означає 422, точний повтор активного бронювання тим самим користувачем — 409, скасоване бронювання не блокує слот. Перевірка виконується також під час оновлення активного бронювання.
 - Практична №7: завантаження однієї актуальної фотографії ресурсу, перевірка розміру, розширення, MIME та сигнатури JPEG/PNG; випадкове ім'я; контрольована видача та видалення. У БД зберігається `PhotoFileName`, не бінарний файл. Міграція `AddResourcePhoto` додає nullable-стовпець довжиною 255. Старий `PhotoUrl` для зовнішніх посилань залишається; після завантаження `photoUrl` у відповіді вказує на контрольований API-маршрут. DELETE photo очищує обидва поля.
@@ -88,9 +90,8 @@ ER-діаграма знаходиться в папці `docs`.
 
 ### Запуск оновленого проєкту (Windows / Visual Studio)
 
-1. Розпакуйте архів у нову папку. Відкрийте `ResourceBooking.slnx`. Потрібні .NET SDK 10 та MySQL, як і раніше. Перевірте `dotnet --version`.
-2. Якщо використовуєте попередню базу, не видаляйте її. У цьому архіві збережено UserSecretsId, тому на тому самому ПК попередній секрет має залишитися доступним. Якщо його немає, виконайте наведене вище налаштування `dotnet user-secrets set ...`. Альтернатива — змінна середовища `ConnectionStrings__DefaultConnection`. Не записуйте пароль у репозиторій.
-3. У терміналі з кореня рішення:
+1. Розпакуйте архів у нову папку. Відкрийте `ResourceBooking.slnx`. Потрібні .NET SDK 10 та MySQL. Перевірте `dotnet --version`.
+2. У терміналі з кореня рішення:
 
    ```powershell
    dotnet restore
@@ -98,7 +99,7 @@ ER-діаграма знаходиться в папці `docs`.
    dotnet dev-certs https --trust
    ```
 
-4. У Package Manager Console Visual Studio застосуйте нову міграцію:
+3. У Package Manager Console Visual Studio застосуйте нову міграцію:
 
    ```powershell
    Update-Database -Project ResourceBooking.Infrastructure -StartupProject ResourceBooking.Api -Context AppDbContext
@@ -110,13 +111,13 @@ ER-діаграма знаходиться в папці `docs`.
    dotnet ef database update --project ResourceBooking.Infrastructure --startup-project ResourceBooking.Api --context AppDbContext
    ```
 
-5. Запустіть API:
+4. Запустіть API:
 
    ```powershell
    dotnet run --project ResourceBooking.Api --launch-profile https
    ```
 
-6. Відкрийте https://localhost:7140/swagger та https://localhost:7140/swagger/v1/swagger.json. Якщо порт змінено, орієнтуйтеся на консоль. Перевірте `/health`.
+5. Відкрийте https://localhost:7140/swagger та https://localhost:7140/swagger/v1/swagger.json. Якщо порт змінено, орієнтуйтеся на консоль. Перевірте `/health`.
 
 ### Дані для демонстрації
 
@@ -153,8 +154,17 @@ dotnet test ResourceBooking.Tests/ResourceBooking.Tests.csproj --filter "FullyQu
 
 Перейменування або видалення поля `BookingResponseDto.Status` зламало б клієнт, який читає `status`. Безпечніше додати нове необов'язкове поле, зберегти старе або випустити нову версію контракту. Наявні маршрути CRUD і назви JSON-полів збережено. Перевірка зайнятості слота не гарантує атомарності при паралельних запитах; це потребує транзакційного захисту в наступному розвитку проєкту. Перевірка сигнатури фото не є повним декодуванням зображення. БД та файлове сховище не мають спільної транзакції, тому можливі залишкові файли при аварійній зупинці чи збої видалення.
 
-### Статус перевірки
+## Етап 4 — фонове опрацювання задач, зовнішні інтеграції та оптимізація
 
-Код, тестові сценарії та міграцію підготовлено; збірку, застосування міграції, Swagger і тести необхідно запустити на комп'ютері з .NET SDK та Docker. У середовищі підготовки архіву цих інструментів не було. Відсоток покриття та результат виконання тестів не підтверджено. Не заявляйте, що тести пройшли, доки не отримаєте реальний результат.
+Реалізовано практичні №8–11. Повна інструкція запуску, команди, демонстрації та вимірювання: [docs/STAGE4.md](docs/STAGE4.md).
 
-Після перевірки зафіксуйте зміни у власному Git-репозиторії: `git add .`, `git commit -m "Implement stage 3: OpenAPI, tests and resource photos"`. Історія попередніх комітів зберігається у вашому оригінальному репозиторії; цей ZIP не містить `.git`.
+- №8: типізовані DatabaseOptions/OpenApiOptions, ValidateOnStart, dev/staging/prod, user secrets та змінні оточення, фото 10/7/5 MiB, Swagger тільки в Development.
+- №9: POST бронювання повертає 201 з `booking` та `jobId`, фоновий Channel (100), BackgroundService, in-memory статуси `pending/processing/done/failed`, GET `/jobs/{id}`. Імітація підтвердження, без справжньої пошти.
+- №10: GET `/api/resources/{id}/price?currency=USD` — довідкова конвертація гривневої ціни за курсом НБУ, typed HttpClient, timeout 5 с, кеш 30/5 хв, м'яка деградація. Публічний API без ключа.
+- №11: міграція AddBookingSearchIndex (ResourceId, Status, StartTime, Id), проєкція списків ресурсів/бронювань через Select, SQL COUNT для BookingCount, окремий Development seeder на 100 000 бронювань, SQL EXPLAIN ANALYZE і шаблон протоколу. Фактичне покращення необхідно виміряти локально.
+
+Актуальні конфігурації: `ConnectionStrings__DefaultConnection` (секрет), `ASPNETCORE_ENVIRONMENT`, `OpenApi__Title`, `OpenApi__Version`, `OpenApi__Description`, `FileStorage__UploadPath`, `FileStorage__MaxFileSizeMb`, `BookingConfirmation__DelayMilliseconds`, `BookingConfirmation__SimulateFailure`, `ExchangeRates__BaseUrl`, `ExchangeRates__TimeoutSeconds`, `ExchangeRates__SuccessCacheMinutes`, `ExchangeRates__NegativeCacheMinutes`. Рядок підключення з попереднього етапу працює через той самий UserSecretsId у Development.
+
+Швидкий запуск: `dotnet restore`, `dotnet build`, застосувати міграції `Update-Database -Project ResourceBooking.Infrastructure -StartupProject ResourceBooking.Api -Context AppDbContext` у PMC, `dotnet run --project ResourceBooking.Api --launch-profile https`. Swagger: https://localhost:7140/swagger. Тести: `dotnet test ResourceBooking.Tests/ResourceBooking.Tests.csproj` (Docker Desktop). Без Docker: `dotnet test ResourceBooking.Tests/ResourceBooking.Tests.csproj --filter 'FullyQualifiedName~Unit'`.
+
+Зміна контракту: POST booking тепер повертає вкладений `booking` та `jobId`, як вимагає практика №9; GET, PUT, DELETE та Location не змінено. Тести попереднього етапу адаптовано. Реальна відправка повідомлень і стійка черга не передбачені цим етапом. Фактичне проходження тестів і вимірювання продуктивності не підтверджені в середовищі підготовки архіву.

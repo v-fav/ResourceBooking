@@ -15,5 +15,5 @@ public interface IBookingService
 
     Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default);
 
-    Task<PagedResult<Booking>> GetPagedAsync(BookingQueryParameters parameters, CancellationToken cancellationToken = default);
+    Task<PagedResult<BookingResponseDto>> GetPagedAsync(BookingQueryParameters parameters, CancellationToken cancellationToken = default);
 }
