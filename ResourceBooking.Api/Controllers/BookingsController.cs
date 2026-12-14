@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using ResourceBooking.Api.Auth;
 using ResourceBooking.Api.Background;
 
 using Microsoft.AspNetCore.Mvc;
@@ -66,6 +67,15 @@ public class BookingsController : ControllerBase
                 statusCode: 400);
         }
 
+        parameters.ManagedOwnerId = null;
+        if (User.IsInRole(AccessRules.Client))
+        {
+            if (parameters.UserId.HasValue && parameters.UserId != User.UserId()) return Forbid();
+            parameters.UserId = User.UserId();
+        }
+        else if (User.IsInRole(AccessRules.Manager))
+            parameters.ManagedOwnerId = User.UserId();
+
         var page = await _bookingService.GetPagedAsync(
             parameters,
             cancellationToken);
@@ -92,6 +102,7 @@ public class BookingsController : ControllerBase
         if (booking is null)
             return NotFound();
 
+        if (!User.CanRead(booking)) return Forbid();
         return Ok(MapToDto(booking));
     }
 
@@ -103,6 +114,7 @@ public class BookingsController : ControllerBase
     /// <response code="409">Duplicate booking.</response>
     /// <response code="422">Time slot unavailable.</response>
     /// <response code="500">Unexpected server error.</response>
+    [Authorize(Roles = AccessRules.Client + "," + AccessRules.Admin)]
     [HttpPost]
     [ProducesResponseType(typeof(CreateBookingResponse), 201)]
     [ProducesResponseType(typeof(ProblemDetails), 400)]
@@ -128,6 +140,8 @@ public class BookingsController : ControllerBase
             detail: "The specified resource does not exist.",
             statusCode: 400);
 
+        if (!User.IsAdmin() && request.UserId != User.UserId()) return Forbid();
+
         var user = await _userService.GetByIdAsync(
             request.UserId, cancellationToken);
 
@@ -143,7 +157,7 @@ public class BookingsController : ControllerBase
         var booking = new Booking
         {
             ResourceId = request.ResourceId,
-            UserId = request.UserId,
+            UserId = User.IsAdmin() ? request.UserId : User.UserId(),
             StartTime = request.StartTime,
             EndTime = request.EndTime,
             Status = "Pending",
@@ -159,7 +173,7 @@ public class BookingsController : ControllerBase
             return StatusCode(500);
 
         var jobId = Guid.NewGuid();
-        _jobStates.Set(jobId, "pending");
+        _jobStates.Create(jobId, created.UserId, User.UserId());
         // A full queue must not block HTTP or undo an already saved booking.
         if (!_jobs.TryEnqueue(new BookingConfirmationJob(jobId, created.Id)))
             _jobStates.Set(jobId, "failed");
@@ -198,6 +212,16 @@ public class BookingsController : ControllerBase
 
         if (booking is null)
             return NotFound();
+
+        if (!User.CanRead(booking)) return Forbid();
+        if (!User.IsAdmin())
+        {
+            if (request.UserId != booking.UserId || request.ResourceId != booking.ResourceId) return Forbid();
+            if (User.IsInRole(AccessRules.Manager) &&
+                (request.StartTime != booking.StartTime || request.EndTime != booking.EndTime)) return Forbid();
+            if (User.IsInRole(AccessRules.Client) &&
+                (request.Status != "Cancelled" || request.StartTime != booking.StartTime || request.EndTime != booking.EndTime)) return Forbid();
+        }
 
         var resource = await _resourceService.GetByIdAsync(
             request.ResourceId, cancellationToken);
@@ -239,6 +263,7 @@ public class BookingsController : ControllerBase
     /// <param name="cancellationToken">Request cancellation.</param>
     /// <response code="204">Entity deleted.</response>
     /// <response code="404">Entity not found.</response>
+    [Authorize(Policy = AccessRules.ManageUsers)]
     [HttpDelete("{id:int}")]
     [ProducesResponseType(204)]
     [ProducesResponseType(typeof(ProblemDetails), 404)]

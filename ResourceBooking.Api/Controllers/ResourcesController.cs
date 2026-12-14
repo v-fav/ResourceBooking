@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
+using ResourceBooking.Api.Auth;
+using System.Text.Encodings.Web;
 using ResourceBooking.Application.Interfaces.Integrations;
 
 using Microsoft.AspNetCore.Mvc;
@@ -99,7 +101,7 @@ public class ResourcesController : ControllerBase
     /// <response code="201">Entity created.</response>
     /// <response code="400">Invalid input or missing referenced entity.</response>
     /// <response code="500">Unexpected server error.</response>
-    [Authorize]
+    [Authorize(Policy = AccessRules.ManageResources)]
     [HttpPost]
     [ProducesResponseType(typeof(ResourceResponseDto), 201)]
     [ProducesResponseType(typeof(ProblemDetails), 400)]
@@ -113,6 +115,8 @@ public class ResourcesController : ControllerBase
             title: "Invalid hourly rate",
             detail: "Hourly rate cannot be negative.",
             statusCode: 400);
+
+        if (!User.IsAdmin() && request.OwnerId != User.UserId()) return Forbid();
 
         var owner = await _userService.GetByIdAsync(
             request.OwnerId, cancellationToken);
@@ -130,7 +134,7 @@ public class ResourcesController : ControllerBase
             Description = request.Description,
             PhotoUrl = request.PhotoUrl,
             HourlyRate = request.HourlyRate,
-            OwnerId = request.OwnerId
+            OwnerId = User.IsAdmin() ? request.OwnerId : User.UserId()
         };
 
         await _resourceService.CreateAsync(resource, cancellationToken);
@@ -154,7 +158,7 @@ public class ResourcesController : ControllerBase
     /// <response code="204">Entity updated.</response>
     /// <response code="400">Invalid data.</response>
     /// <response code="404">Entity not found.</response>
-    [Authorize]
+    [Authorize(Policy = AccessRules.ManageResources)]
     [HttpPut("{id:int}")]
     [ProducesResponseType(204)]
     [ProducesResponseType(typeof(ProblemDetails), 400)]
@@ -173,6 +177,9 @@ public class ResourcesController : ControllerBase
         if (resource is null)
             return NotFound();
 
+        if (!User.CanManage(resource)) return Forbid();
+        if (!User.IsAdmin() && request.OwnerId != User.UserId()) return Forbid();
+
         var owner = await _userService.GetByIdAsync(
             request.OwnerId, cancellationToken);
 
@@ -184,7 +191,7 @@ public class ResourcesController : ControllerBase
         resource.Description = request.Description;
         resource.PhotoUrl = request.PhotoUrl;
         resource.HourlyRate = request.HourlyRate;
-        resource.OwnerId = request.OwnerId;
+        resource.OwnerId = User.IsAdmin() ? request.OwnerId : User.UserId();
 
         await _resourceService.UpdateAsync(resource, cancellationToken);
 
@@ -197,7 +204,7 @@ public class ResourcesController : ControllerBase
     /// <response code="204">Entity deleted.</response>
     /// <response code="404">Entity not found.</response>
     /// <response code="409">Resource has existing bookings.</response>
-    [Authorize]
+    [Authorize(Policy = AccessRules.ManageResources)]
     [HttpDelete("{id:int}")]
     [ProducesResponseType(204)]
     [ProducesResponseType(typeof(ProblemDetails), 404)]
@@ -211,6 +218,8 @@ public class ResourcesController : ControllerBase
 
         if (resource is null)
             return NotFound();
+
+        if (!User.CanManage(resource)) return Forbid();
 
         if (resource.Bookings.Any())
             return Problem(
@@ -233,7 +242,7 @@ public class ResourcesController : ControllerBase
     /// <response code="404">Resource does not exist.</response>
     /// <response code="413">HTTP request exceeds the hard request limit.</response>
     /// <response code="415">Unsupported request content type.</response>
-    [Authorize]
+    [Authorize(Policy = AccessRules.ManageResources)]
     [HttpPost("{id:int}/photo")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(12 * 1024 * 1024)]
@@ -245,6 +254,9 @@ public class ResourcesController : ControllerBase
     [ProducesResponseType(415)]
     public async Task<ActionResult<ResourceResponseDto>> UploadPhoto(int id, IFormFile? photo, CancellationToken cancellationToken)
     {
+        var existing = await _resourceService.GetByIdAsync(id, cancellationToken);
+        if (existing is null) return NotFound();
+        if (!User.CanManage(existing)) return Forbid();
         var status = await _photos.UploadAsync(id, photo, cancellationToken);
         if (status == 404) return NotFound();
         if (status == 400) return Problem(title: "Invalid photo", detail: "Use a non-empty JPEG or PNG within the configured size limit.", statusCode: 400);
@@ -272,12 +284,15 @@ public class ResourcesController : ControllerBase
     /// <param name="cancellationToken">Request cancellation.</param>
     /// <response code="204">Photo removed or already absent.</response>
     /// <response code="404">Resource does not exist.</response>
-    [Authorize]
+    [Authorize(Policy = AccessRules.ManageResources)]
     [HttpDelete("{id:int}/photo")]
     [ProducesResponseType(204)]
     [ProducesResponseType(typeof(ProblemDetails), 404)]
     public async Task<IActionResult> DeletePhoto(int id, CancellationToken cancellationToken)
     {
+        var resource = await _resourceService.GetByIdAsync(id, cancellationToken);
+        if (resource is null) return NotFound();
+        if (!User.CanManage(resource)) return Forbid();
         return await _photos.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
     }
 
@@ -312,6 +327,21 @@ public class ResourcesController : ControllerBase
         decimal? converted = rate.Status == ExchangeRateStatus.Success && rate.Rate is > 0
             ? Math.Round(resource.HourlyRate / rate.Rate.Value, 2, MidpointRounding.AwayFromZero) : null;
         return Ok(new ResourcePriceDto(id, resource.HourlyRate, currency, converted, rate.Rate, rate.Date, rateStatus));
+    }
+
+    /// <summary>Render resource name and description as encoded plain text in HTML.</summary>
+    [HttpGet("{id:int}/card")]
+    [Produces("text/html")]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> GetCard(int id, CancellationToken cancellationToken)
+    {
+        var resource = await _resourceService.GetByIdAsync(id, cancellationToken);
+        if (resource is null) return NotFound();
+        var name = HtmlEncoder.Default.Encode(resource.Name);
+        var description = HtmlEncoder.Default.Encode(resource.Description ?? "");
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+        return Content($"<!doctype html><html lang=\"uk\"><meta charset=\"utf-8\"><title>{name}</title><h1>{name}</h1><p>{description}</p></html>", "text/html; charset=utf-8");
     }
 
     private static ResourceResponseDto MapToDto(Resource resource)

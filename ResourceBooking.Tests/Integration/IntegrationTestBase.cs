@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using Microsoft.EntityFrameworkCore;
 using System.Net.Http.Json;
 using ResourceBooking.Application.DTOs;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -38,6 +39,10 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         var password = "DemoPassword123";
         using var registered = await Client.PostAsJsonAsync("/auth/register", new { username = "Integration", email, password });
         registered.EnsureSuccessStatusCode();
+        // The CRUD regression tests exercise the administrator's full access.
+        // Role-specific restrictions are covered in Stage6Tests.
+        await InDb(db => db.Users.Where(u => u.Email == email)
+            .ExecuteUpdateAsync(update => update.SetProperty(u => u.Role, "admin")));
         using var loggedIn = await Client.PostAsJsonAsync("/auth/login", new { email, password });
         loggedIn.EnsureSuccessStatusCode();
         var tokens = (await loggedIn.Content.ReadFromJsonAsync<TokenResponse>())!;

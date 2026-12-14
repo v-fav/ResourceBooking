@@ -17,5 +17,7 @@ public sealed class BearerSecurityOperationFilter : IOperationFilter
         operation.Responses ??= new OpenApiResponses();
         if (!operation.Responses.ContainsKey("401"))
             operation.Responses.Add("401", new OpenApiResponse { Description = "Missing or invalid access token." });
+        if (!operation.Responses.ContainsKey("403"))
+            operation.Responses.Add("403", new OpenApiResponse { Description = "Insufficient role or resource ownership." });
     }
 }

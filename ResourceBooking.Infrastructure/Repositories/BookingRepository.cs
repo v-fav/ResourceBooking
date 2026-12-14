@@ -43,6 +43,9 @@ public class BookingRepository : IBookingRepository
     {
         IQueryable<Booking> query = _context.Bookings.AsNoTracking();
 
+        if (parameters.ManagedOwnerId.HasValue)
+            query = query.Where(b => b.Resource.OwnerId == parameters.ManagedOwnerId.Value);
+
         // Фільтр по ресурсу
         if (parameters.ResourceId.HasValue)
         {

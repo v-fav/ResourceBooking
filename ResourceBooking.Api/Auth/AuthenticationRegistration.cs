@@ -28,6 +28,24 @@ public static class AuthenticationRegistration
             {
                 bearer.MapInboundClaims = false;
                 bearer.IncludeErrorDetails = false;
+                bearer.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = async context =>
+                    {
+                        var principal = context.Principal!;
+                        var role = principal.FindFirst("role")?.Value;
+                        if (!int.TryParse(principal.FindFirst("sub")?.Value, out var id) || id <= 0 ||
+                            role is not (AccessRules.Admin or AccessRules.Manager or AccessRules.Client))
+                        {
+                            context.Fail("Invalid user claims.");
+                            return;
+                        }
+                        var repository = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                        var user = await repository.GetByIdAsync(id, context.HttpContext.RequestAborted);
+                        if (user is null || user.Role != role || user.PasswordHash is null)
+                            context.Fail("Account or role has changed.");
+                    }
+                };
                 bearer.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true, ValidIssuer = jwt.Value.Issuer,

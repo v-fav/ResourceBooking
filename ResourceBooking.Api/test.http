@@ -8,7 +8,7 @@ GET {{baseUrl}}/api/resources
 ### Отримання ресурсу за ID
 GET {{baseUrl}}/api/resources/1
 
-### Створення ресурсу
+### Створення ресурсу (admin або manager з власним ownerId)
 POST {{baseUrl}}/api/resources
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
@@ -26,7 +26,7 @@ Content-Type: application/json
 GET {{baseUrl}}/api/bookings
 Authorization: Bearer {{accessToken}}
 
-### Створення бронювання
+### Створення бронювання (client з власним userId або admin)
 POST {{baseUrl}}/api/bookings
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json

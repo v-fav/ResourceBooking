@@ -73,9 +73,18 @@ ER-діаграма початкової моделі розміщена в `doc
 
 Міграція `AddAuthentication` додає поле `Users.PasswordHash` та таблицю `RefreshTokens`. Користувачі без хешу пароля не можуть входити, але їхні зв'язки з ресурсами та бронюваннями зберігаються.
 
-Автентифікація потрібна для операцій із бронюваннями, зміни ресурсів і фотографій, перегляду фонових задач, отримання профілю та виходу. Каталог ресурсів, отримання фото і цін залишаються публічними. Ролі зберігаються в моделі користувача та JWT, але розмежування доступу за ролями і власником ресурсу ще не застосовується.
+Автентифікація потрібна для операцій із бронюваннями, зміни ресурсів і фотографій, перегляду фонових задач, отримання профілю та виходу. Каталог ресурсів, отримання фото і цін залишаються публічними. Ролі зберігаються в моделі користувача та JWT; правила доступу описано в етапі 6.
 
 Детальний опис: [Етап 5](docs/STAGE5.md).
+
+### Етап 6 — авторизація та захист від типових атак
+
+- Практична №17: ролі `admin`, `manager`, `client`, policies, перевірка власника ресурсу та користувача бронювання, SQL-фільтрація списків, 401/403. Адміністратор надає та відкликає роль менеджера.
+- Практична №18: параметризовані LINQ-запити EF Core, HTML-кодування назви й опису в картці ресурсу, CSP для HTML-картки.
+- Практична №19: API приймає JWT через `Authorization: Bearer`, refresh token — у JSON. Кукі не використовуються для автентифікації, тому окремий antiforgery token не потрібний.
+- Практична №20: CORS із переліком дозволених origins, HTTPS-перенаправлення, HSTS поза Development, заголовки `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
+
+Нової міграції не потрібно: поля `Role`, `OwnerId` і `UserId` уже є у моделі. Налаштування першого адміністратора, матриця доступу та перевірки: [Етап 6](docs/STAGE6.md).
 
 ## Основні маршрути API
 
@@ -88,12 +97,17 @@ ER-діаграма початкової моделі розміщена в `doc
 | POST | `/auth/refresh` | Оновлення пари токенів | Refresh token |
 | POST | `/auth/logout` | Відкликання refresh token | JWT |
 | GET | `/api/resources`, `/api/resources/{id}` | Перегляд ресурсів | Публічний |
-| POST / PUT / DELETE | `/api/resources` або `/api/resources/{id}` | Створення, зміна, видалення | JWT |
+| POST / PUT / DELETE | `/api/resources` або `/api/resources/{id}` | Створення, зміна, видалення | Admin або manager (власні) |
 | GET | `/api/resources/{id}/photo` | Отримання фотографії | Публічний |
-| POST / DELETE | `/api/resources/{id}/photo` | Завантаження / видалення фото | JWT |
+| POST / DELETE | `/api/resources/{id}/photo` | Завантаження / видалення фото | Admin або manager (власні) |
 | GET | `/api/resources/{id}/price?currency=USD` | Конвертація ціни | Публічний |
-| GET / POST / PUT / DELETE | `/api/bookings` або `/api/bookings/{id}` | Робота з бронюваннями | JWT |
-| GET | `/jobs/{id}` | Стан фонової задачі | JWT |
+| GET | `/api/bookings`, `/api/bookings/{id}` | Перегляд бронювань | Admin: усі; manager: власні ресурси; client: свої |
+| POST | `/api/bookings` | Створення бронювання | Client: своє; admin: усі |
+| PUT | `/api/bookings/{id}` | Зміна бронювання | Admin: усі; manager: статус власного ресурсу; client: скасування свого |
+| DELETE | `/api/bookings/{id}` | Видалення бронювання | Admin |
+| PUT / DELETE | `/api/users/{id}/manager` | Надання / відкликання ролі manager | Admin |
+| GET | `/api/resources/{id}/card` | Безпечна HTML-картка | Публічний |
+| GET | `/jobs/{id}` | Стан фонової задачі | Admin або власник/ініціатор задачі |
 
 ## Запуск проєкту
 
@@ -143,7 +157,7 @@ ER-діаграма початкової моделі розміщена в `doc
    dotnet run --project ResourceBooking.Api --launch-profile https
    ```
 
-Swagger: https://localhost:7140/swagger. Перевірка стану: https://localhost:7140/health. Для захищених маршрутів потрібно отримати `accessToken` через `/auth/login` і ввести його в поле Authorize у Swagger.
+Swagger: https://localhost:7140/swagger. Перевірка стану: https://localhost:7140/health. Для захищених маршрутів потрібно отримати `accessToken` через `/auth/login` і ввести його в поле Authorize у Swagger. Новий користувач має роль client; налаштування адміністратора і менеджерів описано в [STAGE6.md](docs/STAGE6.md).
 
 ## Налаштування
 
@@ -153,7 +167,7 @@ Swagger: https://localhost:7140/swagger. Перевірка стану: https://
 | Staging | 7 МіБ | Ні |
 | Production | 5 МіБ | Ні |
 
-Основні секції конфігурації: `ConnectionStrings`, `OpenApi`, `FileStorage`, `BookingConfirmation`, `ExchangeRates`, `Jwt`. Для Development секрети зберігаються через User Secrets, для Staging і Production — передаються через захищені змінні середовища `ConnectionStrings__DefaultConnection` та `Jwt__Secret`. Паролі й секретні ключі не слід додавати до репозиторію.
+Основні секції конфігурації: `ConnectionStrings`, `OpenApi`, `FileStorage`, `BookingConfirmation`, `ExchangeRates`, `Jwt`, `Cors`, `HttpsRedirection`. Development дозволяє `http://localhost:3000`; для Production задайте власний origin через `Cors__AllowedOrigins__0`. Для Development секрети зберігаються через User Secrets, для Staging і Production — передаються через захищені змінні середовища `ConnectionStrings__DefaultConnection` та `Jwt__Secret`. Паролі й секретні ключі не слід додавати до репозиторію.
 
 ## Тестування
 
@@ -187,7 +201,8 @@ dotnet test ResourceBooking.Tests/ResourceBooking.Tests.csproj --filter "FullyQu
 
 - `docs/STAGE4.md` — конфігурація, фонові задачі, інтеграція з НБУ, оптимізація.
 - `docs/STAGE5.md` — реєстрація, вхід, JWT, refresh token та вихід.
+- `docs/STAGE6.md` — ролі, власність, SQL Injection, XSS, CSRF, CORS та HTTPS.
 - `docs/stage4-performance-results.md` — результати вимірювання продуктивності.
 - `docs/stage3-demo-data.sql` — демонстраційні користувачі без паролів.
 - `docs/stage4-performance.sql` — SQL-запити для аналізу індексу.
-- `ResourceBooking.Api/test.http`, `stage4.http`, `stage5.http` — приклади HTTP-запитів.
+- `ResourceBooking.Api/test.http`, `stage4.http`, `stage5.http`, `stage6.http` — приклади HTTP-запитів.

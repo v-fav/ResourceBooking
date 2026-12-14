@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uk">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ResourceBooking — CORS</title></head>
+<body>
+<h1>ResourceBooking — перевірка CORS</h1>
+<p>Origin сторінки: <span id="origin"></span></p>
+<button id="catalog">Каталог</button>
+<label>Access token (лише локально): <input id="token" type="password" autocomplete="off"></label>
+<button id="bookings">Мої бронювання</button>
+<pre id="output"></pre>
+<script>
+const api = 'https://localhost:7140';
+const output = document.getElementById('output');
+document.getElementById('origin').textContent = location.origin;
+async function request(path, headers = {}) {
+    try {
+        const response = await fetch(api + path, { headers, credentials: 'omit' });
+        output.textContent = response.status + '\n' + await response.text();
+    } catch (error) {
+        output.textContent = 'Запит недоступний: ' + error.message + '\nПеревірте Network і Console.';
+    }
+}
+document.getElementById('catalog').onclick = () => request('/api/resources');
+document.getElementById('bookings').onclick = () => {
+    const token = document.getElementById('token').value.trim();
+    if (!token) { output.textContent = 'Введіть access token.'; return; }
+    request('/api/bookings', { Authorization: 'Bearer ' + token });
+};
+</script>
+</body>
+</html>

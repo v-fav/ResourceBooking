@@ -35,7 +35,7 @@ dotnet ef database update --project ResourceBooking.Infrastructure --startup-pro
 dotnet run --project ResourceBooking.Api --launch-profile https
 ```
 
-Swagger: https://localhost:7140/swagger. Для створення ресурсу зареєструйте користувача через `/auth/register`, отримайте access token через `/auth/login` і введіть його в Authorize. Беріть реальні ID з відповідей, не припускайте, що вони рівні 1.
+Swagger: https://localhost:7140/swagger. Для створення ресурсу зареєструйте користувача через `/auth/register`, надайте роль manager або admin за [STAGE6.md](STAGE6.md), отримайте access token через `/auth/login` і введіть його в Authorize. Для створення бронювання клієнт використовує власний ID, адміністратор — ID наявного користувача. Беріть реальні ID з відповідей, не припускайте, що вони рівні 1.
 
 ## 2. Практична №8 — конфігурація
 

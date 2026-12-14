@@ -1,0 +1,94 @@
+@baseUrl = https://localhost:7140
+@adminToken = PASTE_ADMIN_ACCESS_TOKEN
+@managerToken = PASTE_MANAGER_ACCESS_TOKEN
+@otherManagerToken = PASTE_OTHER_MANAGER_ACCESS_TOKEN
+@clientToken = PASTE_CLIENT_ACCESS_TOKEN
+@managerId = 1
+@clientId = 2
+@resourceId = 1
+@bookingId = 1
+
+# Замінити ID та токени локально. Не зберігати справжні токени у Git.
+### Немає токена — 401
+GET {{baseUrl}}/api/bookings
+
+### Надати роль manager — 204
+PUT {{baseUrl}}/api/users/{{managerId}}/manager
+Authorization: Bearer {{adminToken}}
+
+### Client не може створити ресурс — 403
+POST {{baseUrl}}/api/resources
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{"name":"Stage6 room","type":"Room","hourlyRate":250,"ownerId":{{clientId}}}
+
+### Manager створює власний ресурс — 201
+POST {{baseUrl}}/api/resources
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{"name":"O'Brien room","type":"Room","description":"<img src=x onerror=alert('XSS')>","hourlyRate":250,"ownerId":{{managerId}}}
+
+### Інший manager не може видалити ресурс — 403
+DELETE {{baseUrl}}/api/resources/{{resourceId}}
+Authorization: Bearer {{otherManagerToken}}
+
+### Пошук з апострофом — 200
+GET {{baseUrl}}/api/resources?search=O%27Brien
+
+### Рядок SQL Injection — 200, не повертає весь каталог
+GET {{baseUrl}}/api/resources?search=%27%20OR%201%3D1%20--
+
+### Безпечна HTML-картка — 200
+GET {{baseUrl}}/api/resources/{{resourceId}}/card
+
+### Cookie не замінює Bearer — 401
+POST {{baseUrl}}/api/bookings
+Cookie: accessToken={{clientToken}}
+Content-Type: application/json
+
+{"resourceId":{{resourceId}},"userId":{{clientId}},"startTime":"2027-02-01T10:00:00Z","endTime":"2027-02-01T12:00:00Z"}
+
+### Client створює своє бронювання — 201 (вільний період)
+POST {{baseUrl}}/api/bookings
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{"resourceId":{{resourceId}},"userId":{{clientId}},"startTime":"2027-02-01T10:00:00Z","endTime":"2027-02-01T12:00:00Z"}
+
+### Client не може підтвердити — 403
+PUT {{baseUrl}}/api/bookings/{{bookingId}}
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{"resourceId":{{resourceId}},"userId":{{clientId}},"startTime":"2027-02-01T10:00:00Z","endTime":"2027-02-01T12:00:00Z","status":"Confirmed"}
+
+### Manager підтверджує бронювання власного ресурсу — 204
+PUT {{baseUrl}}/api/bookings/{{bookingId}}
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{"resourceId":{{resourceId}},"userId":{{clientId}},"startTime":"2027-02-01T10:00:00Z","endTime":"2027-02-01T12:00:00Z","status":"Confirmed"}
+
+### Дозволений preflight — 204 та Access-Control-Allow-Origin
+OPTIONS {{baseUrl}}/api/bookings
+Origin: http://localhost:3000
+Access-Control-Request-Method: GET
+Access-Control-Request-Headers: authorization
+
+### Недозволений preflight — немає Access-Control-Allow-Origin
+OPTIONS {{baseUrl}}/api/bookings
+Origin: http://localhost:3001
+Access-Control-Request-Method: GET
+Access-Control-Request-Headers: authorization
+
+### Заголовки захисту — 200
+GET {{baseUrl}}/health
+
+### Заголовки захисту — 404
+GET {{baseUrl}}/missing
+
+### Відкликання ролі manager — 204
+DELETE {{baseUrl}}/api/users/{{managerId}}/manager
+Authorization: Bearer {{adminToken}}

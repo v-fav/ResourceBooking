@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using ResourceBooking.Api.Auth;
 using Microsoft.AspNetCore.Mvc;
 using ResourceBooking.Api.Background;
 using ResourceBooking.Application.DTOs;
@@ -20,6 +21,7 @@ public sealed class JobsController(JobStatusStore states) : ControllerBase
     {
         var result = states.Get(id);
         if (result is null) return Problem(title: "Job not found", statusCode: 404);
+        if (!User.IsAdmin() && !states.BelongsTo(id, User.UserId())) return Forbid();
         return Ok(result);
     }
 }

@@ -19,6 +19,9 @@ public sealed class BookingQueryParameters
     /// <summary>Filter by user identifier.</summary>
     public int? UserId { get; set; }
 
+    // Set only by the controller from the authenticated manager's identity.
+    public int? ManagedOwnerId { get; set; }
+
     /// <summary>Filter by booking status.</summary>
     public string? Status { get; set; }
 

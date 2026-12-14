@@ -4,7 +4,7 @@
 @userId = 2
 @jobId = 00000000-0000-0000-0000-000000000001
 
-### Створення бронювання: вказати наявні ID і вільний період, скопіювати jobId з відповіді
+### Створення бронювання (client з власним userId або admin): вказати наявні ID і вільний період, скопіювати jobId з відповіді
 POST {{baseUrl}}/api/bookings
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json

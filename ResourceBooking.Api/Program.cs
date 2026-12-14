@@ -44,7 +44,24 @@ builder.Services.AddScoped<IResourceService, ResourceService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 
 builder.Services.AddProjectAuthentication();
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(AccessRules.ManageResources, policy => policy.RequireRole(AccessRules.Admin, AccessRules.Manager));
+    options.AddPolicy(AccessRules.ManageUsers, policy => policy.RequireRole(AccessRules.Admin));
+});
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+if (allowedOrigins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
+    uri.Scheme is not ("http" or "https") || origin != uri.GetLeftPart(UriPartial.Authority)))
+    throw new InvalidOperationException("Cors:AllowedOrigins must contain exact HTTP(S) origins without a trailing slash.");
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
+    .WithOrigins(allowedOrigins)
+    .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+    .WithHeaders("Authorization", "Content-Type")));
+builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(30));
+builder.Services.AddHttpsRedirection(options =>
+{
+    options.HttpsPort = builder.Configuration.GetValue<int?>("HttpsRedirection:HttpsPort");
+});
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
@@ -95,8 +112,12 @@ if (seedPerformance)
     await PerformanceDataSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     return;
 }
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+if (!app.Environment.IsDevelopment()) app.UseHsts();
+app.UseHttpsRedirection();
 
 if (app.Environment.IsDevelopment())
 {
@@ -105,8 +126,9 @@ if (app.Environment.IsDevelopment())
     app.MapGet("/openapi/v1.json", () => Results.Redirect("/swagger/v1/swagger.json")).ExcludeFromDescription();
 }
 
-app.UseHttpsRedirection();
 app.UseStaticFiles();
+app.UseRouting();
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
