@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using ResourceBooking.Api.Background;
 
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ using ResourceBooking.Domain.Entities;
 
 namespace ResourceBooking.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class BookingsController : ControllerBase

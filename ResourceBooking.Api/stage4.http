@@ -1,10 +1,12 @@
 @baseUrl = https://localhost:7140
+@accessToken = PASTE_ACCESS_TOKEN_LOCALLY
 @resourceId = 1
 @userId = 2
 @jobId = 00000000-0000-0000-0000-000000000001
 
-### Create booking; replace IDs and use an unused period, copy jobId from result
+### Створення бронювання: вказати наявні ID і вільний період, скопіювати jobId з відповіді
 POST {{baseUrl}}/api/bookings
+Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
@@ -14,23 +16,26 @@ Content-Type: application/json
   "endTime": "2027-01-10T12:00:00Z"
 }
 
-### Replace jobId with the returned value; repeat after two seconds
+### Стан фонової задачі: вказати отриманий jobId, повторити через дві секунди
 GET {{baseUrl}}/jobs/{{jobId}}
+Authorization: Bearer {{accessToken}}
 
-### Unknown job returns 404
+### Невідома задача (404)
 GET {{baseUrl}}/jobs/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{accessToken}}
 
-### NBU USD hourly rate estimate
+### Розрахунок погодинної ціни в USD за курсом НБУ
 GET {{baseUrl}}/api/resources/{{resourceId}}/price?currency=USD
 
-### Same request should use cached rate
+### Повторний запит із кешованим курсом
 GET {{baseUrl}}/api/resources/{{resourceId}}/price?currency=USD
 
-### Original rate without external API
+### Початкова ціна в гривнях без зовнішнього API
 GET {{baseUrl}}/api/resources/{{resourceId}}/price?currency=UAH
 
-### Invalid currency (400)
+### Некоректний код валюти (400)
 GET {{baseUrl}}/api/resources/{{resourceId}}/price?currency=US
 
-### Optimized paginated booking list
+### Оптимізований список бронювань з пагінацією
 GET {{baseUrl}}/api/bookings?resourceId={{resourceId}}&status=Confirmed&dateFrom=2027-01-01&dateTo=2027-06-01&sortBy=startTime&order=asc&page=1&pageSize=20
+Authorization: Bearer {{accessToken}}

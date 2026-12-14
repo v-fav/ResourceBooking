@@ -1,3 +1,5 @@
+using ResourceBooking.Api.Auth;
+using Microsoft.OpenApi;
 using Microsoft.Extensions.Options;
 using ResourceBooking.Api.Configuration;
 using ResourceBooking.Api.Background;
@@ -41,6 +43,7 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IResourceService, ResourceService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 
+builder.Services.AddProjectAuthentication();
 builder.Services.AddAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
@@ -51,6 +54,12 @@ builder.Services.AddSwaggerGen(options =>
     var applicationXml = Path.Combine(AppContext.BaseDirectory, "ResourceBooking.Application.xml");
     if (File.Exists(applicationXml)) options.IncludeXmlComments(applicationXml);
     options.SupportNonNullableReferenceTypes();
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT",
+        Description = "Paste the access token from POST /auth/login."
+    });
+    options.OperationFilter<BearerSecurityOperationFilter>();
 });
 builder.Services.AddOptions<PhotoStorageOptions>()
     .BindConfiguration("FileStorage")
@@ -98,6 +107,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 

@@ -1,0 +1,104 @@
+@baseUrl = https://localhost:7140
+@email = stage5-client@example.test
+@accessTokenA1 = PASTE_FIRST_ACCESS_TOKEN
+@refreshTokenR1 = PASTE_FIRST_REFRESH_TOKEN
+@accessTokenA2 = PASTE_SECOND_ACCESS_TOKEN
+@refreshTokenR2 = PASTE_SECOND_REFRESH_TOKEN
+
+# Значення токенів підставляти локально; справжні токени не додавати до Git.
+
+### Реєстрація (201), повторна реєстрація (409)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "Stage5 Client",
+  "email": "{{email}}",
+  "password": "DemoPassword123"
+}
+
+### Некоректний формат пароля (400)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "Invalid",
+  "email": "invalid@example.test",
+  "password": "weak"
+}
+
+### Неправильний пароль (401)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "WrongPassword123"
+}
+
+### Вхід (200): зберегти accessTokenA1 і refreshTokenR1
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "DemoPassword123"
+}
+
+### Профіль без автентифікації (401)
+GET {{baseUrl}}/auth/me
+
+### Публічний каталог ресурсів (200)
+GET {{baseUrl}}/api/resources
+
+### Список бронювань без автентифікації (401)
+GET {{baseUrl}}/api/bookings
+
+### Профіль з токеном (200)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessTokenA1}}
+
+### Список бронювань з токеном (200)
+GET {{baseUrl}}/api/bookings
+Authorization: Bearer {{accessTokenA1}}
+
+### Оновлення токенів (200): зберегти accessTokenA2 і refreshTokenR2
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshTokenR1}}"
+}
+
+### Повторне використання старого refresh token (401)
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshTokenR1}}"
+}
+
+### Перевірка нового access token (200)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessTokenA2}}
+
+### Вихід (204), повторний вихід (204)
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{accessTokenA2}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshTokenR2}}"
+}
+
+### Оновлення токена після виходу (401)
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshTokenR2}}"
+}
+
+### Access token залишається чинним до завершення строку дії (200)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessTokenA2}}

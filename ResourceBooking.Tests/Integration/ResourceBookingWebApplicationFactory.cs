@@ -19,6 +19,7 @@ public sealed class ResourceBookingWebApplicationFactory : WebApplicationFactory
         .WithPassword(Guid.NewGuid().ToString("N"))
         .Build();
 
+    private readonly string _jwtSecret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     private string? _resolvedUploadPath;
     private readonly string _uploadFolder = "test-uploads-" + Guid.NewGuid().ToString("N");
     public string UploadPath => _resolvedUploadPath ??= Path.Combine(Services.GetRequiredService<IWebHostEnvironment>().ContentRootPath, _uploadFolder);
@@ -29,6 +30,7 @@ public sealed class ResourceBookingWebApplicationFactory : WebApplicationFactory
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:DefaultConnection"] = _mysql.GetConnectionString(),
+            ["Jwt:Secret"] = _jwtSecret,
             ["FileStorage:UploadPath"] = _uploadFolder,
             ["FileStorage:MaxFileSizeMb"] = "5",
             ["BookingConfirmation:DelayMilliseconds"] = "0",
@@ -58,6 +60,7 @@ public sealed class ResourceBookingWebApplicationFactory : WebApplicationFactory
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Bookings.ExecuteDeleteAsync();
         await db.Resources.ExecuteDeleteAsync();
+        await db.RefreshTokens.ExecuteDeleteAsync();
         await db.Users.ExecuteDeleteAsync();
         if (Directory.Exists(UploadPath)) Directory.Delete(UploadPath, true);
     }

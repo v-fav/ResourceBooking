@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using ResourceBooking.Application.Interfaces.Integrations;
 
 using Microsoft.AspNetCore.Mvc;
@@ -98,6 +99,7 @@ public class ResourcesController : ControllerBase
     /// <response code="201">Entity created.</response>
     /// <response code="400">Invalid input or missing referenced entity.</response>
     /// <response code="500">Unexpected server error.</response>
+    [Authorize]
     [HttpPost]
     [ProducesResponseType(typeof(ResourceResponseDto), 201)]
     [ProducesResponseType(typeof(ProblemDetails), 400)]
@@ -152,6 +154,7 @@ public class ResourcesController : ControllerBase
     /// <response code="204">Entity updated.</response>
     /// <response code="400">Invalid data.</response>
     /// <response code="404">Entity not found.</response>
+    [Authorize]
     [HttpPut("{id:int}")]
     [ProducesResponseType(204)]
     [ProducesResponseType(typeof(ProblemDetails), 400)]
@@ -194,6 +197,7 @@ public class ResourcesController : ControllerBase
     /// <response code="204">Entity deleted.</response>
     /// <response code="404">Entity not found.</response>
     /// <response code="409">Resource has existing bookings.</response>
+    [Authorize]
     [HttpDelete("{id:int}")]
     [ProducesResponseType(204)]
     [ProducesResponseType(typeof(ProblemDetails), 404)]
@@ -229,6 +233,7 @@ public class ResourcesController : ControllerBase
     /// <response code="404">Resource does not exist.</response>
     /// <response code="413">HTTP request exceeds the hard request limit.</response>
     /// <response code="415">Unsupported request content type.</response>
+    [Authorize]
     [HttpPost("{id:int}/photo")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(12 * 1024 * 1024)]
@@ -267,6 +272,7 @@ public class ResourcesController : ControllerBase
     /// <param name="cancellationToken">Request cancellation.</param>
     /// <response code="204">Photo removed or already absent.</response>
     /// <response code="404">Resource does not exist.</response>
+    [Authorize]
     [HttpDelete("{id:int}/photo")]
     [ProducesResponseType(204)]
     [ProducesResponseType(typeof(ProblemDetails), 404)]

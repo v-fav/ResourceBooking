@@ -1,3 +1,6 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using ResourceBooking.Application.DTOs;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using ResourceBooking.Domain.Entities;
@@ -25,7 +28,21 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         });
     }
 
-    public Task InitializeAsync() => Factory.ResetAsync();
+    protected virtual bool AuthenticateByDefault => true;
+
+    public async Task InitializeAsync()
+    {
+        await Factory.ResetAsync();
+        if (!AuthenticateByDefault) return;
+        var email = "integration@example.test";
+        var password = "DemoPassword123";
+        using var registered = await Client.PostAsJsonAsync("/auth/register", new { username = "Integration", email, password });
+        registered.EnsureSuccessStatusCode();
+        using var loggedIn = await Client.PostAsJsonAsync("/auth/login", new { email, password });
+        loggedIn.EnsureSuccessStatusCode();
+        var tokens = (await loggedIn.Content.ReadFromJsonAsync<TokenResponse>())!;
+        Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+    }
     public Task DisposeAsync() { Client.Dispose(); return Task.CompletedTask; }
 
     protected async Task<T> InDb<T>(Func<AppDbContext, Task<T>> action)

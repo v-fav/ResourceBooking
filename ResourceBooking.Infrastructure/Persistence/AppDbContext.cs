@@ -12,6 +12,8 @@ public sealed class AppDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
     public DbSet<Resource> Resources => Set<Resource>();
 
     public DbSet<Booking> Bookings => Set<Booking>();

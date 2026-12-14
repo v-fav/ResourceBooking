@@ -1,12 +1,12 @@
 # Етап 4. Фонове опрацювання задач, зовнішні інтеграції та оптимізація
 
-Реалізація практичних №8–11 для ResourceBooking. MySQL та попередні шари збережено; JWT та авторизацію наступних етапів не додано.
+Практичні роботи №8–11. У ResourceBooking реалізовано конфігурацію середовищ, фонове підтвердження бронювань, інтеграцію з API НБУ та оптимізацію SQL-запитів. Для захищених маршрутів використовується JWT (див. [Етап 5](STAGE5.md)).
 
 ## 1. Запуск звичайної бази
 
-Відкрийте ResourceBooking.slnx або термінал у корені репозиторію. Потрібні .NET SDK 10, MySQL 8.0.18+ (для EXPLAIN ANALYZE), а для інтеграційних тестів — запущений Docker Desktop (Linux containers). Зберігається поточний Pomelo / EF Core 9, який підтримує наявний проєкт на .NET 10; налаштовано сумісний сервер MySQL 8.0.36 замість автоматичного визначення версії під час створення кожного DbContext.
+Відкрийте ResourceBooking.slnx або термінал у корені репозиторію. Потрібні .NET SDK 10, MySQL 8.0.18+ (для EXPLAIN ANALYZE), а для інтеграційних тестів — запущений Docker Desktop (Linux containers). Для доступу до MySQL використовується Pomelo / EF Core 9; у конфігурації DbContext вказано версію MySQL 8.0.36.
 
-Якщо старий локальний user secret уже є, не створюйте його повторно: UserSecretsId залишився незмінним. Інакше один раз задайте власний пароль:
+Якщо рядок підключення ще не задано, збережіть його через User Secrets:
 
 ```powershell
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;Port=3306;Database=resourcebooking_dev;Uid=root;Pwd=YOUR_PASSWORD;" --project ResourceBooking.Api
@@ -29,13 +29,13 @@ Update-Database -Project ResourceBooking.Infrastructure -StartupProject Resource
 dotnet ef database update --project ResourceBooking.Infrastructure --startup-project ResourceBooking.Api --context AppDbContext
 ```
 
-Якщо потрібна перевірка продуктивності до міграції, див. розділ 5: він використовує окрему базу, тому звичайну базу можна оновити одразу.
+Для запуску API також потрібен секрет `Jwt:Secret`, налаштування якого описано в [STAGE5.md](STAGE5.md). Для вимірювань продуктивності використовується окрема база (розділ 5).
 
 ```powershell
 dotnet run --project ResourceBooking.Api --launch-profile https
 ```
 
-Swagger: https://localhost:7140/swagger. Якщо база порожня, використайте попередній `docs/stage3-demo-data.sql` і створіть ресурс у Swagger. Беріть реальні ID з відповідей, не припускайте, що вони рівні 1.
+Swagger: https://localhost:7140/swagger. Для створення ресурсу зареєструйте користувача через `/auth/register`, отримайте access token через `/auth/login` і введіть його в Authorize. Беріть реальні ID з відповідей, не припускайте, що вони рівні 1.
 
 ## 2. Практична №8 — конфігурація
 
@@ -68,21 +68,19 @@ dotnet run --project ResourceBooking.Api --launch-profile https
 Remove-Item Env:OpenApi__Title
 ```
 
-У Production передайте `ConnectionStrings__DefaultConnection` через захищені змінні середовища хоста/систему секретів. Для локального показу іншого середовища (в окремому терміналі):
+У Production передайте `ConnectionStrings__DefaultConnection` та `Jwt__Secret` через захищені змінні середовища хоста/систему секретів. Для локального показу іншого середовища (в окремому терміналі):
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = 'Staging'
-# Введення пароля без відображення у PowerShell 7:
-# $env:ConnectionStrings__DefaultConnection = Read-Host 'Full MySQL connection string' -MaskInput
-# У Windows PowerShell 5.1 можна використати Get-Credential / SecureString або власну захищену конфігурацію.
+# Перед запуском задайте ConnectionStrings__DefaultConnection та Jwt__Secret через захищену конфігурацію.
 dotnet run --project ResourceBooking.Api --no-launch-profile --urls https://localhost:7140
 ```
 
-Перед запуском Staging потрібно дійсно встановити секрет; після Ctrl+C очистіть тимчасові змінні `ConnectionStrings__DefaultConnection` і `ASPNETCORE_ENVIRONMENT`. Для Production порядок аналогічний. У Development launch profile сам задає середовище.
+Після Ctrl+C очистіть тимчасові змінні `ConnectionStrings__DefaultConnection`, `Jwt__Secret` і `ASPNETCORE_ENVIRONMENT`. Для Production порядок аналогічний. У Development launch profile сам задає середовище.
 
 ## 3. Практична №9 — фонові задачі
 
-POST `/api/bookings` зберігає бронювання, як раніше, перевіряючи період та зайнятість, потім ставить підтвердження в обмежений `Channel` (100 елементів) і відразу повертає 201 Created. Тепер тіло відповіді — `CreateBookingResponse`:
+Авторизований POST `/api/bookings` зберігає бронювання, перевіряючи період та зайнятість, потім ставить підтвердження в обмежений `Channel` (100 елементів) і відразу повертає 201 Created. Тіло відповіді — `CreateBookingResponse`:
 
 ```json
 {
@@ -91,11 +89,11 @@ POST `/api/bookings` зберігає бронювання, як раніше, �
 }
 ```
 
-Це приклад, а не реальні ID/час. Створіть бронювання на вільний проміжок, скопіюйте `jobId`, виконайте GET `/jobs/{id}`. Стан: `pending` → `processing` → `done`. Надсилання імітується двосекундною затримкою й записом у лог; листи не надсилаються. Стан job не змінює бізнес-статус бронювання Pending. Невідомий GUID — 404 Problem Details. GET бронювань не змінено. Location в 201 веде на саме бронювання.
+Це приклад, а не реальні ID/час. Створіть бронювання на вільний проміжок, скопіюйте `jobId`, виконайте GET `/jobs/{id}`. Стан: `pending` → `processing` → `done`. Надсилання імітується двосекундною затримкою й записом у лог; листи не надсилаються. Стан job не змінює бізнес-статус бронювання Pending. Невідомий GUID — 404 Problem Details. Location в 201 веде на саме бронювання.
 
 Перевірка failed: зупиніть API, встановіть `$env:BookingConfirmation__SimulateFailure = 'true'` і запустіть його. Створіть нове бронювання на вільний час; після обробки GET job має показати `failed`, а бронювання залишиться в БД. Видаліть змінну після зупинки. Тест `Worker_ContinuesAfterOneFailedJob` перевіряє, що наступний елемент виконується після помилки першого без реальної затримки. Тест з керованим sender доводить, що 201 приходить до завершення надсилання.
 
-Черга й статуси in-memory, після перезапуску втрачаються, повторних спроб і зовнішнього брокера немає. Якщо черга заповнена, бронювання збережене, job отримує failed, HTTP не чекає. Це навчальне рішення для одного процесу, не гарантія доставки. Статуси накопичуються до перезапуску; для production слід додати обмеження/очищення й стійке сховище.
+Черга й статуси in-memory, після перезапуску втрачаються, повторних спроб і зовнішнього брокера немає. Якщо черга заповнена, бронювання збережене, job отримує failed, HTTP не чекає. Статуси накопичуються до перезапуску застосунку.
 
 ## 4. Практична №10 — зовнішнє API НБУ
 
@@ -113,49 +111,61 @@ POST `/api/bookings` зберігає бронювання, як раніше, �
 
 Документація НБУ: https://bank.gov.ua/admin_uploads/article/Instr_API_KURS_VAL_Full_eng.pdf (endpoint та поля відповіді).
 
-## 5. Практична №11 — вимірювання індексу
+## 5. Практична №11 — оптимізація SQL-запитів
 
-У звичайному застосунку додано EF-міграцію `AddBookingSearchIndex` з індексом `(ResourceId, Status, StartTime, Id)`. Для вимірювання використовуйте **окрему** базу `resourcebooking_perf`, ніколи не відкочуйте міграції на основній базі. Seeder працює лише у Development, перевіряє назву БД і порожні таблиці, додає 100 000 бронювань пакетами по 1000, без зовнішнього API.
+Міграція `AddBookingSearchIndex` створює складений індекс `(ResourceId, Status, StartTime, Id)`. Для експерименту використовується окрема база `resourcebooking_perf`. Генератор даних працює в Development, перевіряє назву бази та порожні таблиці, створює 100 000 бронювань (2 000 зі статусом Confirmed) пакетами по 1000.
 
-1. У MySQL Workbench створіть окрему порожню БД `CREATE DATABASE resourcebooking_perf CHARACTER SET utf8mb4;`. Потрібні права створення таблиць і індексів. Не видаляйте існуючу базу без перевірки.
-2. Зупиніть API. У PowerShell з кореня проєкту тимчасово задайте **рядок саме benchmark-бази**, а не робочої:
+Якщо тестова база вже містить дані, повторно запускати генератор не потрібно. Для порожньої тестової бази порядок такий:
+
+1. У MySQL Workbench створити базу:
+
+```sql
+CREATE DATABASE IF NOT EXISTS resourcebooking_perf CHARACTER SET utf8mb4;
+```
+
+2. У PowerShell у корені проєкту тимчасово вказати підключення до тестової бази, застосувати всі міграції та запустити генератор:
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
-# Підставте власний пароль локально, не копіюйте рядок з паролем у Git або звіт.
 $env:ConnectionStrings__DefaultConnection = 'Server=localhost;Port=3306;Database=resourcebooking_perf;Uid=root;Pwd=YOUR_PASSWORD;'
-dotnet ef database update 20261207161100_AddResourcePhoto --project ResourceBooking.Infrastructure --startup-project ResourceBooking.Api --context AppDbContext
+dotnet ef database update --project ResourceBooking.Infrastructure --startup-project ResourceBooking.Api --context AppDbContext
 dotnet run --project ResourceBooking.Api --no-launch-profile -- --seed-performance
 ```
 
-Якщо `dotnet ef` не встановлено: `dotnet tool install --global dotnet-ef --version 9.0.0` (якщо вже є сумісна версія 9.x, перевстановлення не потрібне). Можна використати Package Manager Console з `Update-Database -Migration 20261207161100_AddResourcePhoto ...`, але змінна має бути доступною саме цьому процесу; CLI простіший.
+Потрібен `dotnet-ef` версії 9.x та налаштований секрет JWT. Використання всіх міграцій забезпечує наявність актуальних полів сутностей, зокрема `PasswordHash`.
 
-3. У Workbench виконайте `docs/stage4-performance.sql` (USE resourcebooking_perf). Зафіксуйте план, ключ, фактичні rows/loops і час EXPLAIN ANALYZE. Повторіть 3–5 разів і вкажіть медіану. `ANALYZE TABLE` оновлює статистику. До міграції новий індекс не має існувати.
-4. У тому самому PowerShell, поки рядок benchmark-бази встановлений:
+3. У MySQL Workbench вимкнути лише новий індекс у тестовій базі:
 
-```powershell
-dotnet ef database update --project ResourceBooking.Infrastructure --startup-project ResourceBooking.Api --context AppDbContext
+```sql
+USE resourcebooking_perf;
+ALTER TABLE Bookings ALTER INDEX IX_Bookings_ResourceId_Status_StartTime_Id INVISIBLE;
+SET SESSION optimizer_switch = 'use_invisible_indexes=off';
 ```
 
-5. Повторіть той самий `stage4-performance.sql`; заповніть `docs/stage4-performance-results.md` реальними вимірюваннями. Новий індекс передбачає рівність ResourceId, Status, далі діапазон StartTime та стабільне сортування Id. Планувальник сам обирає шлях; порівнюйте фактичні рядки й час, не гарантуйте фіксоване прискорення. Для перевірки API на benchmark-базі запустіть його з установленою змінною і відкрийте `/api/bookings?resourceId=1&status=Confirmed&dateFrom=2027-01-01&dateTo=2027-06-01&sortBy=startTime&order=asc&page=1&pageSize=20` (замініть 1 фактичним ID, який надрукував seeder).
-6. Після демонстрації зупиніть API і поверніться до основної бази:
+4. Виконати `docs/stage4-performance.sql`, порівнюючи плани виконання і час запитів SELECT та COUNT. Увімкнути індекс і повторити запити на тому самому наборі даних:
+
+```sql
+ALTER TABLE Bookings ALTER INDEX IX_Bookings_ResourceId_Status_StartTime_Id VISIBLE;
+```
+
+Результати вимірювань наведено в [stage4-performance-results.md](stage4-performance-results.md): час SELECT скоротився з 269 до 4,24 мс, COUNT — з 266 до 0,85 мс.
+
+5. Повернутися до основної бази, видаливши тимчасові змінні середовища:
 
 ```powershell
 Remove-Item Env:ConnectionStrings__DefaultConnection
 Remove-Item Env:ASPNETCORE_ENVIRONMENT
 ```
 
-Звичайна база знову використовує user secrets Development. Benchmark-дані не потрапляють до Git. Якщо потрібно повторити seed, використовуйте нову порожню benchmark-базу з тією самою назвою тільки після ручної перевірки, що це справді тестова база.
+Списки ресурсів і бронювань проєктуються в DTO через `Select` на стороні БД з `AsNoTracking()`. Кількість бронювань ресурсу обчислюється в SQL без завантаження всієї колекції. Максимальний розмір сторінки — 100 записів. Складений індекс прискорює пошук за ресурсом, статусом і діапазоном часу.
 
-Оптимізація коду: обидві колекції проектуються в DTO через Select на стороні БД, `AsNoTracking()` збережено. Замість завантаження всіх Bookings ресурсів список отримує `Bookings.Count` в SQL. Пагінація залишається обмеженою 100. Детальні маршрути та перевірка конфліктів використовують наявне завантаження зв'язків.
-
-## 6. Тести та захист
+## 6. Тестування
 
 ```powershell
-# Без Docker: конфігурація, черга, HTTP-клієнт із заглушкою, попередній модульний тест
+# Без Docker: конфігурація, черга, HTTP-клієнт із заглушкою, модульні тести сервісів
 dotnet test ResourceBooking.Tests/ResourceBooking.Tests.csproj --filter 'FullyQualifiedName~Unit'
 # З Docker Desktop: усі тести включно з MySQL Testcontainers
 dotnet test ResourceBooking.Tests/ResourceBooking.Tests.csproj
 ```
 
-Інтеграційна фабрика передає окремий рядок підключення, випадковий пароль тестового контейнера, фейковий провайдер валют, ліміт фото 5 MiB для сумісності з попередніми сценаріями та нульову затримку для звичайних тестів. Тести не повинні працювати з основною БД. Перевіряють стан БД, швидку відповідь при незавершеній задачі, 404 для невідомого job, валютні сценарії, проєкцію та пагінацію.
+Інтеграційна фабрика передає окремий рядок підключення, випадковий пароль тестового контейнера, фейковий провайдер валют, ліміт фото 5 МіБ та нульову затримку для звичайних тестів. Тести не повинні працювати з основною БД. Перевіряють стан БД, швидку відповідь при незавершеній задачі, 404 для невідомого job, валютні сценарії, проєкцію та пагінацію.

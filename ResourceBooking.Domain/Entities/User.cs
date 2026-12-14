@@ -9,6 +9,9 @@ public sealed class User
 
     public string Email { get; set; } = string.Empty;
 
+    // Null for legacy/demo users without login credentials.
+    public string? PasswordHash { get; set; }
+
     // admin, manager, client
     public string Role { get; set; } = "client";
 

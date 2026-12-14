@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
     <ProjectReference Include="..\ResourceBooking.Domain\ResourceBooking.Domain.csproj" />
   </ItemGroup>
 </Project>

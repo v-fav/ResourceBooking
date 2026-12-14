@@ -26,6 +26,7 @@ public sealed class Stage4Tests(ResourceBookingWebApplicationFactory factory) : 
             services.AddSingleton<IBookingConfirmationSender>(sender);
         }));
         using var client = host.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Authorization = Client.DefaultRequestHeaders.Authorization;
         try
         {
             var start = new DateTimeOffset(2027, 1, 1, 10, 0, 0, TimeSpan.Zero);

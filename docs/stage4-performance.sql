@@ -1,5 +1,5 @@
--- MySQL 8.0.18+ / MySQL Workbench. ONLY the separate benchmark database.
--- Run the same entire script once before AddBookingSearchIndex and once after it.
+-- MySQL 8.0.18+ / MySQL Workbench. Лише окрема тестова база.
+-- Виконати однакові запити з вимкненим та увімкненим складеним індексом.
 USE resourcebooking_perf;
 ANALYZE TABLE Bookings, Resources, Users;
 SHOW INDEX FROM Bookings;
@@ -7,7 +7,7 @@ SELECT @resource_id := Id FROM Resources WHERE Name = 'Benchmark room';
 SELECT COUNT(*) AS total_bookings,
        SUM(Status = 'Confirmed') AS confirmed_bookings FROM Bookings;
 
--- Exact list projection and filters; no Include of full related entities.
+-- Проєкція та фільтри списку без завантаження повних пов’язаних сутностей.
 -- WHERE ResourceId = ... AND Status = 'Confirmed' AND StartTime >= ... AND StartTime <= ...
 -- ORDER BY StartTime ASC, Id ASC; LIMIT 20 OFFSET 0
 EXPLAIN
@@ -20,7 +20,7 @@ WHERE b.ResourceId = @resource_id AND b.Status = 'Confirmed'
   AND b.StartTime >= '2027-01-01 00:00:00' AND b.StartTime <= '2027-06-01 00:00:00'
 ORDER BY b.StartTime, b.Id LIMIT 20 OFFSET 0;
 
--- Execute the actual query and show real rows, loops and elapsed time for each operator.
+-- Виконання запиту з відображенням кількості рядків, циклів і часу кожного оператора.
 EXPLAIN ANALYZE
 SELECT b.Id, b.ResourceId, r.Name AS ResourceName, b.UserId, u.Username,
        b.StartTime, b.EndTime, b.Status, b.CreatedAt
@@ -31,8 +31,8 @@ WHERE b.ResourceId = @resource_id AND b.Status = 'Confirmed'
   AND b.StartTime >= '2027-01-01 00:00:00' AND b.StartTime <= '2027-06-01 00:00:00'
 ORDER BY b.StartTime, b.Id LIMIT 20 OFFSET 0;
 
--- Repeat EXPLAIN ANALYZE three to five times in both cases, report a median.
--- A separate COUNT is executed by the actual paginated API; its cost is also relevant.
+-- Повторити EXPLAIN ANALYZE 3–5 разів для обох варіантів і визначити медіану.
+-- Окремий запит COUNT для підрахунку загальної кількості записів під час пагінації.
 EXPLAIN ANALYZE
 SELECT COUNT(*) FROM Bookings b
 WHERE b.ResourceId = @resource_id AND b.Status = 'Confirmed'

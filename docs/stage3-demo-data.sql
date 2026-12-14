@@ -1,4 +1,4 @@
--- Run against the development database only, after migrations.
+-- Виконувати лише в основній базі розробки після застосування міграцій.
 USE resourcebooking_dev;
 INSERT INTO Users (Username, Email, Role)
 VALUES ('Demo owner', 'stage3-owner@example.test', 'manager'),

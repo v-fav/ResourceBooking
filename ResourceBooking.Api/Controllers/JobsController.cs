@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ResourceBooking.Api.Background;
 using ResourceBooking.Application.DTOs;
 
 namespace ResourceBooking.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("jobs")]
 public sealed class JobsController(JobStatusStore states) : ControllerBase
