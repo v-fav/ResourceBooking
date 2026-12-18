@@ -11,6 +11,7 @@ public sealed class AuthController(AuthService auth) : ControllerBase
 {
     [HttpPost("register")]
     [ProducesResponseType(typeof(UserDto), 201)]
+    [ProducesResponseType(typeof(ProblemDetails), 413)]
     [ProducesResponseType(typeof(ValidationProblemDetails), 400)]
     [ProducesResponseType(typeof(ProblemDetails), 409)]
     public async Task<ActionResult<UserDto>> Register(RegisterRequest request, CancellationToken ct)

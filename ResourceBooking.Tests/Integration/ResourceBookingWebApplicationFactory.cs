@@ -31,6 +31,7 @@ public sealed class ResourceBookingWebApplicationFactory : WebApplicationFactory
         {
             ["ConnectionStrings:DefaultConnection"] = _mysql.GetConnectionString(),
             ["Jwt:Secret"] = _jwtSecret,
+            ["Google:Enabled"] = "false",
             ["FileStorage:UploadPath"] = _uploadFolder,
             ["FileStorage:MaxFileSizeMb"] = "5",
             ["BookingConfirmation:DelayMilliseconds"] = "0",

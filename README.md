@@ -11,7 +11,7 @@ ResourceBooking — клієнт-серверний застосунок для 
 - C#, .NET 10, ASP.NET Core Web API;
 - Entity Framework Core 9, MySQL, Pomelo.EntityFrameworkCore.MySql;
 - Swagger / OpenAPI;
-- JWT Bearer, BCrypt;
+- JWT Bearer, BCrypt, Google OAuth 2.0;
 - xUnit, Moq, Testcontainers, Coverlet;
 - Git.
 
@@ -29,7 +29,7 @@ ResourceBooking — клієнт-серверний застосунок для 
 
 ### Модель даних
 
-- `User` — користувач системи, його ім'я, email, роль та хеш пароля.
+- `User` — користувач системи, його ім'я, email, роль, хеш пароля та необов'язковий GoogleId.
 - `Resource` — ресурс із назвою, типом, описом, погодинною ціною, власником і фотографією.
 - `Booking` — бронювання ресурсу користувачем на певний період зі статусом.
 - `RefreshToken` — хеш токена оновлення, ідентифікатор користувача, час створення, строк дії та ознака відкликання.
@@ -81,10 +81,20 @@ ER-діаграма початкової моделі розміщена в `doc
 
 - Практична №17: ролі `admin`, `manager`, `client`, policies, перевірка власника ресурсу та користувача бронювання, SQL-фільтрація списків, 401/403. Адміністратор надає та відкликає роль менеджера.
 - Практична №18: параметризовані LINQ-запити EF Core, HTML-кодування назви й опису в картці ресурсу, CSP для HTML-картки.
-- Практична №19: API приймає JWT через `Authorization: Bearer`, refresh token — у JSON. Кукі не використовуються для автентифікації, тому окремий antiforgery token не потрібний.
+- Практична №19: API приймає JWT через `Authorization: Bearer`, refresh token — у JSON. Звичайні API-запити не використовують кукі для автентифікації, тому окремий antiforgery token не потрібний. Google OAuth на етапі 7 використовує лише службову correlation cookie та state для захисту callback.
 - Практична №20: CORS із переліком дозволених origins, HTTPS-перенаправлення, HSTS поза Development, заголовки `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
 
 Нової міграції не потрібно: поля `Role`, `OwnerId` і `UserId` уже є у моделі. Налаштування першого адміністратора, матриця доступу та перевірки: [Етап 6](docs/STAGE6.md).
+
+### Етап 7 — зовнішня автентифікація, секрети та валідація
+
+- Практична №21: Google OAuth authorization code flow із PKCE, перевіркою state/correlation cookie та підтвердженого email. Ідентифікатор Google зберігається в MySQL, а система видає власні JWT і refresh tokens.
+- Практична №22: зберігання секретів поза Git, захист локальних файлів, безпечні журнали, аудит NuGet і оновлення вразливих залежностей.
+- Практична №23: обмеження запиту 1 МіБ (фотозавантаження 11 МіБ), валідація файлів і тексту, захист від mass assignment, безпечні HTTP-помилки.
+
+Додана міграція `AddGoogleLogin`: nullable поле `Users.GoogleId` та унікальний індекс. Реєстрація за паролем та права з етапів 5–6 збережені. Google за замовчуванням вимкнено; для ввімкнення потрібен власний OAuth client.
+
+Детальний запуск, Google Cloud Console, ручна перевірка та пояснення: [Етап 7](docs/STAGE7.md). [Аудит безпеки](docs/security-audit.md).
 
 ## Основні маршрути API
 
@@ -93,6 +103,8 @@ ER-діаграма початкової моделі розміщена в `doc
 | GET | `/health` | Стан API | Публічний |
 | POST | `/auth/register` | Реєстрація | Публічний |
 | POST | `/auth/login` | Вхід | Публічний |
+| GET | `/auth/google/login` | Початок Google OAuth (браузер) | Публічний |
+| GET | `/auth/google/callback` | Повернення від Google, видача локальних токенів | OAuth state |
 | GET | `/auth/me` | Профіль користувача | JWT |
 | POST | `/auth/refresh` | Оновлення пари токенів | Refresh token |
 | POST | `/auth/logout` | Відкликання refresh token | JWT |
@@ -125,7 +137,7 @@ ER-діаграма початкової моделі розміщена в `doc
    dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;Port=3306;Database=resourcebooking_dev;Uid=root;Pwd=YOUR_PASSWORD;" --project ResourceBooking.Api
    ```
 
-3. Один раз згенерувати секрет JWT:
+3. Один раз згенерувати секрет JWT (якщо вже задано, цей крок пропустити):
 
    ```powershell
    $bytes = New-Object byte[] 32
@@ -157,7 +169,19 @@ ER-діаграма початкової моделі розміщена в `doc
    dotnet run --project ResourceBooking.Api --launch-profile https
    ```
 
-Swagger: https://localhost:7140/swagger. Перевірка стану: https://localhost:7140/health. Для захищених маршрутів потрібно отримати `accessToken` через `/auth/login` і ввести його в поле Authorize у Swagger. Новий користувач має роль client; налаштування адміністратора і менеджерів описано в [STAGE6.md](docs/STAGE6.md).
+Swagger: https://localhost:7140/swagger. Перевірка стану: https://localhost:7140/health. Для захищених маршрутів потрібно отримати `accessToken` через `/auth/login` або Google-вхід і ввести його в поле Authorize у Swagger. Новий користувач має роль client; налаштування адміністратора і менеджерів описано в [STAGE6.md](docs/STAGE6.md).
+
+### Вхід через Google (додаткове налаштування)
+
+Створіть OAuth client типу Web application у Google Cloud Console. Authorized redirect URI: `https://localhost:7140/auth/google/callback`. Далі збережіть власні параметри локально:
+
+```powershell
+dotnet user-secrets set "Google:ClientId" "YOUR_CLIENT_ID.apps.googleusercontent.com" --project ResourceBooking.Api
+dotnet user-secrets set "Google:ClientSecret" "YOUR_CLIENT_SECRET" --project ResourceBooking.Api
+dotnet user-secrets set "Google:Enabled" "true" --project ResourceBooking.Api
+```
+
+Після перезапуску відкрийте https://localhost:7140/auth/google/login у браузері. Не використовуйте Swagger для проходження Google-входу. Якщо Google вимкнено, маршрут повертає 503, а звичайна автентифікація працює. При ввімкненні відсутні ключі зупиняють запуск.
 
 ## Налаштування
 
@@ -167,7 +191,7 @@ Swagger: https://localhost:7140/swagger. Перевірка стану: https://
 | Staging | 7 МіБ | Ні |
 | Production | 5 МіБ | Ні |
 
-Основні секції конфігурації: `ConnectionStrings`, `OpenApi`, `FileStorage`, `BookingConfirmation`, `ExchangeRates`, `Jwt`, `Cors`, `HttpsRedirection`. Development дозволяє `http://localhost:3000`; для Production задайте власний origin через `Cors__AllowedOrigins__0`. Для Development секрети зберігаються через User Secrets, для Staging і Production — передаються через захищені змінні середовища `ConnectionStrings__DefaultConnection` та `Jwt__Secret`. Паролі й секретні ключі не слід додавати до репозиторію.
+Основні секції конфігурації: `ConnectionStrings`, `OpenApi`, `FileStorage`, `BookingConfirmation`, `ExchangeRates`, `Jwt`, `Google`, `Cors`, `HttpsRedirection`. Development дозволяє `http://localhost:3000`; для Production задайте власний origin через `Cors__AllowedOrigins__0`. Для Development секрети зберігаються через User Secrets, для Staging і Production — передаються через захищені змінні середовища `ConnectionStrings__DefaultConnection` та `Jwt__Secret`; для Google також `Google__Enabled`, `Google__ClientId`, `Google__ClientSecret`. Паролі й секретні ключі не слід додавати до репозиторію.
 
 ## Тестування
 
@@ -202,6 +226,9 @@ dotnet test ResourceBooking.Tests/ResourceBooking.Tests.csproj --filter "FullyQu
 - `docs/STAGE4.md` — конфігурація, фонові задачі, інтеграція з НБУ, оптимізація.
 - `docs/STAGE5.md` — реєстрація, вхід, JWT, refresh token та вихід.
 - `docs/STAGE6.md` — ролі, власність, SQL Injection, XSS, CSRF, CORS та HTTPS.
+- `docs/STAGE7.md` — Google OAuth, секрети та валідація.
+- `docs/security-audit.md` — аудит безпеки та результати перевірок.
+- `ResourceBooking.Api/stage7.http` — запити для етапу 7.
 - `docs/stage4-performance-results.md` — результати вимірювання продуктивності.
 - `docs/stage3-demo-data.sql` — демонстраційні користувачі без паролів.
 - `docs/stage4-performance.sql` — SQL-запити для аналізу індексу.

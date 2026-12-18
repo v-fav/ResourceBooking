@@ -5,15 +5,15 @@ namespace ResourceBooking.Application.DTOs;
 
 public sealed class RegisterRequest
 {
-    [Required, MaxLength(100)] public string Username { get; init; } = string.Empty;
-    [Required, EmailAddress, MaxLength(255)] public string Email { get; init; } = string.Empty;
+    [Required, MaxLength(100), NoControlCharacters] public string Username { get; init; } = string.Empty;
+    [Required, EmailAddress, MaxLength(255), NoControlCharacters] public string Email { get; init; } = string.Empty;
     [Required, Password] public string Password { get; init; } = string.Empty;
 }
 
 public sealed class LoginRequest
 {
-    [Required, EmailAddress, MaxLength(255)] public string Email { get; init; } = string.Empty;
-    [Required, Password] public string Password { get; init; } = string.Empty;
+    [Required, EmailAddress, MaxLength(255), NoControlCharacters] public string Email { get; init; } = string.Empty;
+    [Required, MaxLength(72)] public string Password { get; init; } = string.Empty;
 }
 
 public sealed class RefreshTokenRequest

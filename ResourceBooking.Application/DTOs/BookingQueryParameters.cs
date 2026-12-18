@@ -1,5 +1,6 @@
 
 using System.ComponentModel.DataAnnotations;
+using ResourceBooking.Application.Validation;
 
 namespace ResourceBooking.Application.DTOs;
 
@@ -23,6 +24,7 @@ public sealed class BookingQueryParameters
     public int? ManagedOwnerId { get; set; }
 
     /// <summary>Filter by booking status.</summary>
+    [MaxLength(20), NoControlCharacters]
     public string? Status { get; set; }
 
     /// <summary>Earliest start date.</summary>
@@ -32,8 +34,10 @@ public sealed class BookingQueryParameters
     public DateTimeOffset? DateTo { get; set; }
 
     /// <summary>startTime, endTime or status.</summary>
+    [MaxLength(20), NoControlCharacters]
     public string SortBy { get; set; } = "startTime";
 
     /// <summary>asc or desc.</summary>
+    [MaxLength(4), NoControlCharacters]
     public string Order { get; set; } = "asc";
 }

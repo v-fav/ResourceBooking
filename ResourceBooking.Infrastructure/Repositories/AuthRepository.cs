@@ -8,6 +8,9 @@ namespace ResourceBooking.Infrastructure.Repositories;
 
 public sealed class AuthRepository(AppDbContext db) : IAuthRepository
 {
+    public Task<User?> FindUserByGoogleIdAsync(string googleId, CancellationToken ct) =>
+        db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.GoogleId == googleId, ct);
+
     public Task<User?> FindUserByEmailAsync(string email, CancellationToken ct) =>
         db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Email == email, ct);
 
@@ -19,7 +22,10 @@ public sealed class AuthRepository(AppDbContext db) : IAuthRepository
         db.Users.Add(user);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
-        { return false; }
+        {
+            db.Entry(user).State = EntityState.Detached;
+            return false;
+        }
         return true;
     }
 

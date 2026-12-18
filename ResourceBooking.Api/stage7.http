@@ -1,0 +1,83 @@
+@baseUrl = https://localhost:7140
+@accessToken = PASTE_ACCESS_TOKEN
+@refreshToken = PASTE_REFRESH_TOKEN
+@managerToken = PASTE_MANAGER_ACCESS_TOKEN
+@managerId = 1
+@foreignOwnerId = 2
+@resourceId = 1
+
+### Google-вхід: відкрити URI звичайним браузером, не HTTP-клієнтом
+# https://localhost:7140/auth/google/login
+# 302 при ввімкненому Google, 503 при вимкненому
+
+### Callback без початку входу — 400 при увімкненому Google
+GET {{baseUrl}}/auth/google/callback
+
+### Стан API — 200
+GET {{baseUrl}}/health
+
+### Профіль без токена — 401
+GET {{baseUrl}}/auth/me
+
+### Профіль із локальним JWT — 200
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessToken}}
+
+### Оновлення — 200, повторне використання того самого токена — 401
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken":"{{refreshToken}}"}
+
+### Вихід — 204 (підставити актуальну пару токенів)
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"refreshToken":"{{refreshToken}}"}
+
+### Mass assignment — 201, роль client, GoogleId лишається NULL
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"username":"   Stage7 User   ","email":"stage7-user@example.test","password":"DemoPassword123","role":"admin","googleId":"fake","passwordHash":"fake","id":999}
+
+### Керувальний символ в імені — 400
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"username":"Bad\nName","email":"stage7-invalid@example.test","password":"DemoPassword123"}
+
+### Невалідний пошук — 400
+GET {{baseUrl}}/api/resources?search=bad%0Aquery
+
+### Коректний пошук — 200
+GET {{baseUrl}}/api/resources?search=%20Stage7%20
+
+### Створення ресурсу, зайві поля і пробіли — 201
+POST {{baseUrl}}/api/resources
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{"name":"   Stage7 room   ","type":"  Room  ","description":"Перший абзац\nДругий абзац","hourlyRate":100,"ownerId":{{managerId}},"photoFileName":"fake.png","id":999}
+
+### Спроба підмінити власника від manager — 403
+POST {{baseUrl}}/api/resources
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{"name":"Stage7 room","type":"Room","hourlyRate":100,"ownerId":{{foreignOwnerId}}}
+
+### Обмеження керувальних символів при редагуванні — 400
+PUT {{baseUrl}}/api/resources/{{resourceId}}
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{"name":"Bad\nName","type":"Room","hourlyRate":100,"ownerId":{{managerId}}}
+
+### Неправильний JSON-тип — 400 без внутрішніх деталей
+POST {{baseUrl}}/api/resources
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{"ownerId":"text-instead-of-number"}

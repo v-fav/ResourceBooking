@@ -16,6 +16,8 @@ using ResourceBooking.Infrastructure.Repositories;
 
 var seedPerformance = args.Contains("--seed-performance", StringComparer.Ordinal);
 var builder = WebApplication.CreateBuilder(args.Where(arg => arg != "--seed-performance").ToArray());
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = RequestBodyLimits.DefaultRequestSize);
+builder.Logging.AddFilter("Microsoft.AspNetCore.Authentication.Google", LogLevel.None);
 builder.Services.AddProjectOptions();
 
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
@@ -29,7 +31,6 @@ builder.Services.AddDbContext<AppDbContext>((services, options) =>
     if (builder.Environment.IsDevelopment() && !seedPerformance)
     {
         options.EnableDetailedErrors();
-        options.LogTo(Console.WriteLine, LogLevel.Information);
     }
 });
 
@@ -44,6 +45,7 @@ builder.Services.AddScoped<IResourceService, ResourceService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 
 builder.Services.AddProjectAuthentication();
+builder.Services.AddProjectGoogle();
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(AccessRules.ManageResources, policy => policy.RequireRole(AccessRules.Admin, AccessRules.Manager));
@@ -62,7 +64,8 @@ builder.Services.AddHttpsRedirection(options =>
 {
     options.HttpsPort = builder.Configuration.GetValue<int?>("HttpsRedirection:HttpsPort");
 });
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.AllowInputFormatterExceptionMessages = false);
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -74,7 +77,7 @@ builder.Services.AddSwaggerGen(options =>
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT",
-        Description = "Paste the access token from POST /auth/login."
+        Description = "Paste the access token from POST /auth/login or Google sign-in."
     });
     options.OperationFilter<BearerSecurityOperationFilter>();
 });
@@ -102,7 +105,7 @@ builder.Services.AddHttpClient<IExchangeRateProvider, NbuExchangeRateProvider>((
     var settings = services.GetRequiredService<IOptions<ExchangeRateOptions>>().Value;
     client.BaseAddress = new Uri(settings.BaseUrl);
     client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds);
-});
+}).RemoveAllLoggers();
 
 var app = builder.Build();
 if (seedPerformance)
@@ -113,7 +116,7 @@ if (seedPerformance)
     return;
 }
 app.UseMiddleware<SecurityHeadersMiddleware>();
-app.UseExceptionHandler();
+app.UseMiddleware<SafeExceptionMiddleware>();
 app.UseStatusCodePages();
 
 if (!app.Environment.IsDevelopment()) app.UseHsts();
@@ -128,6 +131,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseStaticFiles();
 app.UseRouting();
+app.UseMiddleware<RequestBodyLimitsMiddleware>();
 app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();

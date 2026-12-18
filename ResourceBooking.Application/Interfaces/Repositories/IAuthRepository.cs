@@ -4,6 +4,7 @@ namespace ResourceBooking.Application.Interfaces.Repositories;
 
 public interface IAuthRepository
 {
+    Task<User?> FindUserByGoogleIdAsync(string googleId, CancellationToken ct);
     Task<User?> FindUserByEmailAsync(string email, CancellationToken ct);
     Task<User?> FindUserByIdAsync(int id, CancellationToken ct);
     Task<bool> AddUserAsync(User user, CancellationToken ct);

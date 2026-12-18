@@ -25,10 +25,54 @@ public sealed class AuthService(IAuthRepository repository, IJwtTokenService jwt
 
     public async Task<TokenResponse?> LoginAsync(LoginRequest request, CancellationToken ct)
     {
+        // Passwords are never trimmed; only passwords supported by registration can match.
+        if (!new Validation.PasswordAttribute().IsValid(request.Password)) return null;
         var email = request.Email.Trim().ToLowerInvariant();
         var user = await repository.FindUserByEmailAsync(email, ct);
         var matches = BCrypt.Net.BCrypt.Verify(request.Password, user?.PasswordHash ?? DummyHash);
         if (!matches || user?.PasswordHash is null) return null;
+        return await IssueTokensAsync(user, ct);
+    }
+
+    // Called exclusively by the Google middleware after validating the remote profile.
+    // Null indicates an email conflict; accounts are never linked automatically.
+    public async Task<TokenResponse?> GoogleLoginAsync(string googleId, string email, string? name, CancellationToken ct)
+    {
+        var user = await repository.FindUserByGoogleIdAsync(googleId, ct);
+        if (user is null)
+        {
+            email = email.Trim().ToLowerInvariant();
+            if (await repository.FindUserByEmailAsync(email, ct) is not null)
+                return null;
+
+            var username = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+            if (string.IsNullOrWhiteSpace(username)) username = "Google user";
+            if (username.Length > 100)
+            {
+                username = username[..100];
+                if (char.IsHighSurrogate(username[^1])) username = username[..^1];
+            }
+
+            ct.ThrowIfCancellationRequested();
+            var randomPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            user = new User
+            {
+                GoogleId = googleId, Email = email, Username = username, Role = "client",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(randomPassword, 12)
+            };
+            ct.ThrowIfCancellationRequested();
+            if (!await repository.AddUserAsync(user, ct))
+            {
+                // A simultaneous first login may already have created this Google identity.
+                user = await repository.FindUserByGoogleIdAsync(googleId, ct);
+                if (user is null) return null;
+            }
+        }
+        return await IssueTokensAsync(user, ct);
+    }
+
+    private async Task<TokenResponse> IssueTokensAsync(User user, CancellationToken ct)
+    {
         var (raw, stored) = CreateRefreshToken(user.Id);
         var response = jwt.Create(user, raw);
         await repository.AddRefreshTokenAsync(stored, ct);

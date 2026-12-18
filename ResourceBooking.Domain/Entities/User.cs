@@ -9,6 +9,8 @@ public sealed class User
 
     public string Email { get; set; } = string.Empty;
 
+    public string? GoogleId { get; set; }
+
     // Null for legacy/demo users without login credentials.
     public string? PasswordHash { get; set; }
 

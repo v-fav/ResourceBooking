@@ -20,6 +20,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .IsRequired()
             .HasMaxLength(255);
 
+        builder.Property(u => u.GoogleId).HasMaxLength(255).UseCollation("utf8mb4_bin");
+        builder.HasIndex(u => u.GoogleId).IsUnique();
+
         builder.Property(u => u.PasswordHash).HasMaxLength(255);
 
         builder.HasIndex(u => u.Email)

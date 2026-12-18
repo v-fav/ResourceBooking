@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using ResourceBooking.Api.Auth;
+using ResourceBooking.Api.Configuration;
 using System.Text.Encodings.Web;
 using ResourceBooking.Application.Interfaces.Integrations;
 
@@ -129,10 +130,10 @@ public class ResourcesController : ControllerBase
 
         var resource = new Resource
         {
-            Name = request.Name,
-            Type = request.Type,
-            Description = request.Description,
-            PhotoUrl = request.PhotoUrl,
+            Name = request.Name.Trim(),
+            Type = request.Type.Trim(),
+            Description = request.Description?.Trim(),
+            PhotoUrl = request.PhotoUrl?.Trim(),
             HourlyRate = request.HourlyRate,
             OwnerId = User.IsAdmin() ? request.OwnerId : User.UserId()
         };
@@ -186,10 +187,10 @@ public class ResourcesController : ControllerBase
         if (owner is null)
             return Problem(title: "Owner not found", detail: "Owner does not exist.", statusCode: 400);
 
-        resource.Name = request.Name;
-        resource.Type = request.Type;
-        resource.Description = request.Description;
-        resource.PhotoUrl = request.PhotoUrl;
+        resource.Name = request.Name.Trim();
+        resource.Type = request.Type.Trim();
+        resource.Description = request.Description?.Trim();
+        resource.PhotoUrl = request.PhotoUrl?.Trim();
         resource.HourlyRate = request.HourlyRate;
         resource.OwnerId = User.IsAdmin() ? request.OwnerId : User.UserId();
 
@@ -233,7 +234,7 @@ public class ResourcesController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Upload or replace the resource photo (JPEG or PNG, up to 5 MB).</summary>
+    /// <summary>Upload or replace the resource photo (JPEG or PNG, within the configured file size limit (up to 10 MiB)).</summary>
     /// <param name="id">Resource identifier.</param>
     /// <param name="photo">Image in the multipart/form-data field photo.</param>
     /// <param name="cancellationToken">Request cancellation.</param>
@@ -245,8 +246,8 @@ public class ResourcesController : ControllerBase
     [Authorize(Policy = AccessRules.ManageResources)]
     [HttpPost("{id:int}/photo")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(12 * 1024 * 1024)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 12 * 1024 * 1024)]
+    [RequestSizeLimit(RequestBodyLimits.PhotoRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = RequestBodyLimits.PhotoRequestSize)]
     [ProducesResponseType(typeof(ResourceResponseDto), 200)]
     [ProducesResponseType(typeof(ProblemDetails), 400)]
     [ProducesResponseType(typeof(ProblemDetails), 404)]
@@ -257,6 +258,8 @@ public class ResourcesController : ControllerBase
         var existing = await _resourceService.GetByIdAsync(id, cancellationToken);
         if (existing is null) return NotFound();
         if (!User.CanManage(existing)) return Forbid();
+        if (Request.Form.Files.Count != 1 || Request.Form.Count != 0)
+            return Problem(title: "Invalid photo", detail: "Send exactly one photo file.", statusCode: 400);
         var status = await _photos.UploadAsync(id, photo, cancellationToken);
         if (status == 404) return NotFound();
         if (status == 400) return Problem(title: "Invalid photo", detail: "Use a non-empty JPEG or PNG within the configured size limit.", statusCode: 400);
